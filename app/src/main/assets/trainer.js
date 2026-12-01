@@ -218,7 +218,8 @@ el('fresh').onclick=start;
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
 el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
 el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};
-el('export').onclick=()=>{const pgn=game.pgn();const blob=new Blob([pgn],{type:'application/x-chess-pgn'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='stockfish-game.pgn';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+window.pgnExportResult=(ok,note)=>message(ok?'PGN exported':'PGN not saved',note);
+el('export').onclick=()=>{const pgn=game.pgn();if(!game.history().length){message('Nothing to export','Play a move first.');return;}if(window.AndroidPgn&&typeof window.AndroidPgn.savePgn==='function'){window.AndroidPgn.savePgn(pgn);return;}message('Export unavailable','Android file saving is not available in this environment.');};
 function picker(show) {
     document.querySelector('#lobby nav').hidden=show;
     el('bot-picker').hidden=!show;
