@@ -385,3 +385,23 @@ main:has(#match:not([hidden])){width:min(100%,600px);padding:0}
 #match .music-panel{margin-top:8px;color:#d8c395;border:1px solid #8d774b;border-radius:12px;padding:9px}
 #match .music-panel summary{cursor:pointer;font-size:.83rem;font-weight:600}
 #match .music-panel .music-actions{margin-top:8px}
+
+/* Mobile: coach, board, then secondary controls. */
+@media (orientation:portrait), (max-width:479px){
+ #match .match-stage{display:flex!important;flex-direction:column!important;gap:10px!important}
+ #match .match-sidebar{display:contents!important}
+ #match .coach-chat{order:1}
+ #match .board-frame{order:2;width:100%}
+ #match .actions{order:3}
+ #match .eval-panel{order:4}
+ #match .game-toolbar{order:5}
+ #match .music-panel{order:6}
+ #match .history-panel{order:7}
+}
+#match .promotion-modal{position:fixed;inset:0;z-index:1000;background:#000b;display:grid;place-items:center;padding:18px}
+#match .promotion-card{width:min(100%,420px);background:#132b22;border:1px solid #c3a56a;border-radius:20px;padding:22px;color:#f7e6c1;text-align:center;box-shadow:0 15px 55px #0009}
+#match .promotion-card strong{font:1.5rem Georgia,serif}
+#match .promotion-choices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:20px 0}
+#match .promotion-choices button{display:grid;gap:4px;place-items:center;font:2.5rem Georgia,serif;background:#254535;color:#ebce92;border:1px solid #ae925e;border-radius:12px;padding:12px 2px}
+#match .promotion-choices span{font:600 .7rem system-ui,sans-serif}
+#match #promotion-cancel{background:transparent;color:#ead6a9;border-color:#7d6b49}

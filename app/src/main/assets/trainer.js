@@ -42,10 +42,10 @@ const openings = [['e4','e5'],['e4','c5'],['d4','d5'],['e4','c6'],['Nf3','d5'],[
 let mode;
 let worker, generation = 0, human, selected, pending, best, ready, previousOpening;
 let bot = BOTS[BOTS.length-1], maia, maiaId = 0;
-let boardFlipped=false, redoStack=[], lastEvaluation=null;
+let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null;
 const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
 function updateEvaluation(){const panel=el('eval-panel');panel.hidden=mode==='local';if(panel.hidden)return;const score=lastEvaluation;el('eval-score').textContent=Number.isFinite(score)?(score>=0?'+':'')+(score/100).toFixed(1):'—';el('eval-fill').style.width=Number.isFinite(score)?(50+50*Math.tanh(score/500))+'%':'50%';}
-function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;el('promo').hidden=!selected||!game.moves({square:selected,verbose:true}).some(m=>m.promotion);updateEvaluation();}
+function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
 function afterManualEdit(){if(mode==='local')human=game.turn();generation++;worker?.terminate();worker=null;selected=null;pending=null;ready=true;lastEvaluation=null;draw();message('Board updated','Continue playing from this position.');if(mode==='train'||mode==='cpu'){ready=false;worker=new Worker('stockfish.js');worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('isready');}if(data==='readyok')turn();};worker.postMessage('uci');}}
 
 const usesMaia = () => mode==='cpu' && bot.engine==='maia';
@@ -168,7 +168,9 @@ async function tap(square) {
     if(!ready)return;
     if(game.get(square)?.color===human){selected=selected===square?null:square;draw();return;}
     if(!selected)return;
-    const m=game.moves({square:selected,verbose:true}).find(m=>m.to===square && (!m.promotion||m.promotion===el('promo').value));
+    const options=game.moves({square:selected,verbose:true}).filter(m=>m.to===square);
+    if(options.some(m=>m.promotion)) {promotionPending={from:selected,to:square};el('promotion-modal').hidden=false;return;}
+    const m=options[0];
     if(!m)return;
     if(mode!=='train'){redoStack=[];game.move(m);turn();return;}
     selected=null; pending=null;ready=false;draw();
@@ -184,6 +186,7 @@ async function tap(square) {
     redoStack=[];game.move(m);turn();
 }
 function start(){
+    promotionPending=null;el('promotion-modal').hidden=true;
     generation++; worker?.terminate(); worker=null;
     game.reset(); redoStack=[];boardFlipped=false;lastEvaluation=null;ready=false;pending=null;selected=null;
     human=mode==='train' && Math.random()<0.5?'b':'w';
@@ -207,6 +210,8 @@ function start(){
     worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('setoption name Hash value 8');worker.postMessage('isready');}if(data==='readyok')turn();};
     worker.postMessage('uci');
 }
+document.querySelectorAll('[data-promotion]').forEach(button=>button.onclick=()=>{const choice=button.dataset.promotion;const p=promotionPending;promotionPending=null;el('promotion-modal').hidden=true;if(!p)return;selected=p.from;const m=game.moves({square:p.from,verbose:true}).find(x=>x.to===p.to&&x.promotion===choice);if(m){if(mode==='train'){selected=null;pending=m;ready=true;game.move(m);turn();}else{redoStack=[];game.move(m);turn();}}});
+el('promotion-cancel').onclick=()=>{promotionPending=null;el('promotion-modal').hidden=true;draw();};
 el('keep').onclick=()=>{if(ready&&pending){game.move(pending);turn();}};
 el('hint').onclick=()=>{if(ready){selected=best.move.slice(0,2);message('Look at '+selected,'Try moving this piece to '+best.move.slice(2,4)+'.');draw();}};
 el('fresh').onclick=start;
