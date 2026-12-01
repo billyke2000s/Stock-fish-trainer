@@ -3,3 +3,7 @@
 local.properties
 app/src/main/assets/chess.js
 app/src/main/assets/stockfish.js
+app/src/main/assets/ort.wasm.js
+app/src/main/assets/ortwasm.mjs
+app/src/main/assets/ortwasm.wasm
+app/src/main/assets/maia.onnx
