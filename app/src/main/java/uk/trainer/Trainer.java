@@ -2,6 +2,11 @@ package uk.trainer;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.Intent;
+import android.net.Uri;
+import android.webkit.JavascriptInterface;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import android.os.Build;
 import android.content.res.Configuration;
 import android.view.View;
@@ -11,9 +16,42 @@ import android.webkit.*;
 import java.io.IOException;
 
 public class Trainer extends Activity {
+    private static final int SAVE_PGN_REQUEST=203;
+    private String pendingPgn;
+    private WebView chessView;
+    public class ExportBridge {
+        @JavascriptInterface public void savePgn(String pgn) {
+            runOnUiThread(() -> {
+                if(pgn==null || pgn.trim().isEmpty()){notifyExport(false,"No moves to export");return;}
+                pendingPgn=pgn;
+                Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/x-chess-pgn");
+                intent.putExtra(Intent.EXTRA_TITLE,"stockfish-game.pgn");
+                try{startActivityForResult(intent,SAVE_PGN_REQUEST);}catch(Exception e){pendingPgn=null;notifyExport(false,"Could not open file picker");}
+            });
+        }
+    }
+    private void notifyExport(boolean ok,String message){
+        if(chessView!=null)chessView.evaluateJavascript("window.pgnExportResult && window.pgnExportResult("+ok+","+org.json.JSONObject.quote(message)+")",null);
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=SAVE_PGN_REQUEST)return;
+        String pgn=pendingPgn;pendingPgn=null;
+        if(resultCode!=RESULT_OK || data==null || data.getData()==null){notifyExport(false,"Export cancelled");return;}
+        try(OutputStream stream=getContentResolver().openOutputStream(data.getData())){
+            if(stream==null)throw new IOException("Cannot open destination");
+            stream.write(pgn.getBytes(StandardCharsets.UTF_8));
+            stream.flush();notifyExport(true,"PGN saved successfully");
+        }catch(Exception e){notifyExport(false,"Unable to save PGN: "+e.getMessage());}
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         WebView view = new WebView(this);
+        chessView=view;
+        view.addJavascriptInterface(new ExportBridge(),"AndroidPgn");
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.setBackgroundColor(0xff101a17);
         view.setBackgroundColor(0xff101a17);
