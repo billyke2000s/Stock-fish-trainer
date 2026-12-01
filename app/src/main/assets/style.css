@@ -374,3 +374,14 @@ main:has(#match:not([hidden])){width:min(100%,600px);padding:0}
 #match .avatar.bot-face{container-type:size}
 #avatar-face{font-size:1.7rem;font-size:58cqh;line-height:1}
 @media(prefers-reduced-motion:reduce){.bot-card{transition:none}}
+
+/* Compact board tools and evaluation */
+#match .game-toolbar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#match .game-toolbar button{flex:1 1 auto;min-width:70px;font-size:.78rem;padding:8px 9px;border-radius:12px;background:#173d30;color:#eed4a0;border:1px solid #977b4d}
+#match .eval-panel{display:flex;align-items:center;gap:9px;margin:7px 0;color:#e6cf9e;font-size:.78rem}
+#match .eval-panel strong{min-width:38px;text-align:right}
+#match .eval-track{height:9px;flex:1;border-radius:20px;overflow:hidden;background:#1c211d;border:1px solid #ad976b}
+#match #eval-fill{height:100%;width:50%;background:#e9dbb7;transition:width .2s ease}
+#match .music-panel{margin-top:8px;color:#d8c395;border:1px solid #8d774b;border-radius:12px;padding:9px}
+#match .music-panel summary{cursor:pointer;font-size:.83rem;font-weight:600}
+#match .music-panel .music-actions{margin-top:8px}

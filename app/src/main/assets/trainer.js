@@ -42,6 +42,12 @@ const openings = [['e4','e5'],['e4','c5'],['d4','d5'],['e4','c6'],['Nf3','d5'],[
 let mode;
 let worker, generation = 0, human, selected, pending, best, ready, previousOpening;
 let bot = BOTS[BOTS.length-1], maia, maiaId = 0;
+let boardFlipped=false, redoStack=[], lastEvaluation=null;
+const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
+function updateEvaluation(){const panel=el('eval-panel');panel.hidden=mode==='local';if(panel.hidden)return;const score=lastEvaluation;el('eval-score').textContent=Number.isFinite(score)?(score>=0?'+':'')+(score/100).toFixed(1):'—';el('eval-fill').style.width=Number.isFinite(score)?(50+50*Math.tanh(score/500))+'%':'50%';}
+function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;el('promo').hidden=!selected||!game.moves({square:selected,verbose:true}).some(m=>m.promotion);updateEvaluation();}
+function afterManualEdit(){if(mode==='local')human=game.turn();generation++;worker?.terminate();worker=null;selected=null;pending=null;ready=true;lastEvaluation=null;draw();message('Board updated','Continue playing from this position.');if(mode==='train'||mode==='cpu'){ready=false;worker=new Worker('stockfish.js');worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('isready');}if(data==='readyok')turn();};worker.postMessage('uci');}}
+
 const usesMaia = () => mode==='cpu' && bot.engine==='maia';
 const opponent = () => mode==='cpu' ? bot.name : 'Stockfish';
 const wait = ms => new Promise(resolve=>setTimeout(resolve, ms));
@@ -84,7 +90,7 @@ function draw() {
         }
     }
     for (let i=0;i<64;i++) {
-        const n = mode!=='local' && human==='b' ? 63-i : i;
+        const n = (boardFlipped !== (mode!=='local' && human==='b')) ? 63-i : i;
         const file=n%8, row=Math.floor(n/8);
         const square='abcdefgh'[file]+(8-row), piece=game.get(square);
         if (i % 8 === 0) {
@@ -107,6 +113,7 @@ function draw() {
     el('hint').disabled=!ready;
     el('keep').hidden=!pending || !ready;
     showHistory();
+    updateToolbar();
 }
 function uci(m) { return m.from+m.to+(m.promotion||''); }
 function object(move) {return {from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]};}
@@ -117,7 +124,7 @@ function search(limit='') {
         engine.onmessage=({data})=>{
             const match=String(data).match(/ score (cp|mate) (-?\d+)/);
             if(match) score=match[1]==='cp'?Number(match[2]):Math.sign(Number(match[2]))*(30000-Math.abs(Number(match[2])));
-            if(String(data).startsWith('bestmove ')) resolve({move:data.split(' ')[1],score});
+            if(String(data).startsWith('bestmove ')){lastEvaluation=game.turn()==='w'?score:-score;updateEvaluation();resolve({move:data.split(' ')[1],score});}
         };
         engine.postMessage('position startpos moves '+game.history({verbose:true}).map(uci).join(' '));
         engine.postMessage('go depth 8'+(limit?' searchmoves '+limit:''));
@@ -163,7 +170,7 @@ async function tap(square) {
     if(!selected)return;
     const m=game.moves({square:selected,verbose:true}).find(m=>m.to===square && (!m.promotion||m.promotion===el('promo').value));
     if(!m)return;
-    if(mode!=='train'){game.move(m);turn();return;}
+    if(mode!=='train'){redoStack=[];game.move(m);turn();return;}
     selected=null; pending=null;ready=false;draw();
     const token=generation;
     message('Checking your move…');
@@ -171,14 +178,14 @@ async function tap(square) {
     if(token!==generation)return;
     if(best.score-result.score>=100){
         pending=m; ready=true;
-        message('Try another move',m.san+' gives up about '+(Math.abs(best.score)>20000||Math.abs(result.score)>20000?'a forced mate sequence.':((best.score-result.score)/100).toFixed(1)+' pawns of evaluation.')+' Try again or play it to see the reply.');
+        message('Try another move',m.san+' gives up about '+(Math.abs(best.score)>20000||Math.abs(result.score)>20000?'a forced mate sequence.':((best.score-result.score)/100).toFixed(1)+' pawns of evaluation.')+' '+describeMove(m)+' Try again or play it to see the reply.');
         draw();return;
     }
-    game.move(m);turn();
+    redoStack=[];game.move(m);turn();
 }
 function start(){
     generation++; worker?.terminate(); worker=null;
-    game.reset(); ready=false;pending=null;selected=null;
+    game.reset(); redoStack=[];boardFlipped=false;lastEvaluation=null;ready=false;pending=null;selected=null;
     human=mode==='train' && Math.random()<0.5?'b':'w';
     el('hint').hidden=mode!=='train';
     if(mode==='local'){turn();return;}
@@ -203,6 +210,10 @@ function start(){
 el('keep').onclick=()=>{if(ready&&pending){game.move(pending);turn();}};
 el('hint').onclick=()=>{if(ready){selected=best.move.slice(0,2);message('Look at '+selected,'Try moving this piece to '+best.move.slice(2,4)+'.');draw();}};
 el('fresh').onclick=start;
+el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
+el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
+el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};
+el('export').onclick=()=>{const pgn=game.pgn();const blob=new Blob([pgn],{type:'application/x-chess-pgn'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='stockfish-game.pgn';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
 function picker(show) {
     document.querySelector('#lobby nav').hidden=show;
     el('bot-picker').hidden=!show;
