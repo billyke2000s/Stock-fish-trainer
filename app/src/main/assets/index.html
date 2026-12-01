@@ -22,7 +22,7 @@
 <button class="play-tile cpu-tile" data-mode="cpu">
   <span class="tile-top"><span class="tile-number">01 / SOLO</span><span class="mode-arrow" aria-hidden="true">↗</span></span>
   <span class="tile-illustration" aria-hidden="true"><span class="mini-board"></span><span class="tile-piece rook">♜</span><span class="secondary-piece">♟</span></span>
-  <span class="mode-copy"><b>Player vs CPU</b><span>Challenge Stockfish</span></span>
+  <span class="mode-copy"><b>Player vs CPU</b><span>Easy to very hard</span></span>
 </button>
 <button class="play-tile local-tile" data-mode="local">
   <span class="tile-top"><span class="tile-number">02 / LOCAL</span><span class="mode-arrow" aria-hidden="true">↗</span></span>
@@ -30,7 +30,12 @@
   <span class="mode-copy"><b>Player vs Player</b><span>Pass and play</span></span>
 </button>
 </nav>
-<footer class="lobby-footer"><span><i></i> OFFLINE PLAY</span><span>STOCKFISH ENGINE</span></footer>
+<section id="bot-picker" hidden aria-label="Choose your opponent">
+<div class="picker-head"><button id="bots-back" type="button"><span aria-hidden="true">‹</span> Back</button><span class="mode-heading-text">CHOOSE YOUR OPPONENT</span></div>
+<div id="bot-list"></div>
+<p class="picker-note">Easy, Medium and Hard are Maia-3, a model trained on real human games. Very hard is Stockfish.</p>
+</section>
+<footer class="lobby-footer"><span><i></i> OFFLINE PLAY</span><span>MAIA + STOCKFISH</span></footer>
 </section>
 <section id="match" hidden>
 <div class="match-atmosphere" aria-hidden="true"><svg class="decor decor-left" viewBox="0 0 64 64"><use href="#piece-q"/></svg><svg class="decor decor-right" viewBox="0 0 64 64"><use href="#piece-n"/></svg></div>
@@ -38,7 +43,7 @@
 <div class="match-title"><span class="title-flourish" aria-hidden="true">❧</span><h1 id="mode-title">Train</h1><span class="title-flourish mirror" aria-hidden="true">❧</span></div>
 <div id="mode-tagline" class="match-tagline">PRACTISE · LEARN · IMPROVE</div>
 </div><div class="match-stage"><div class="board-frame"><div id="ranks" aria-hidden="true"></div><div id="board" aria-label="Chessboard"></div><div id="files" aria-hidden="true"></div></div><aside class="match-sidebar" aria-label="Game information and controls"><section class="coach-chat" aria-label="Coach message">
-  <div class="avatar" aria-hidden="true"><span class="avatar-online"></span></div>
+  <div class="avatar" aria-hidden="true"><span id="avatar-face"></span><span class="avatar-online"></span></div>
   <div class="conversation">
     <strong class="sender">Stockfish</strong>
     <div class="bubble"><div id="message-body" role="status" aria-live="polite" aria-atomic="true">
@@ -49,4 +54,4 @@
 
 <div class="actions"><button id="hint"><span aria-hidden="true">♧</span> Hint</button><button id="keep" hidden>Play my move</button><select id="promo" aria-label="Promotion piece"><option value="q">Promote to queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select></div>
 <div class="music-actions"><button id="music" type="button" aria-pressed="false">♫ Music off</button><select id="song" aria-label="Soundtrack"><option value="between">Between Moves</option><option value="window">Window Seat</option><option value="amber">Amber After Dark</option></select>
-</div><section class="history-panel" aria-label="Game moves"><h3><span aria-hidden="true">☷</span> Game moves</h3><div id="moves" role="list"></div></section></aside></div></section></main><script src="chess.js"></script><script src="trainer.js"></script><script src="music.js"></script></html>
+</div><section class="history-panel" aria-label="Game moves"><h3><span aria-hidden="true">☷</span> Game moves</h3><div id="moves" role="list"></div></section></aside></div></section></main><script src="chess.js"></script><script src="bots.js"></script><script src="trainer.js"></script><script src="music.js"></script></html>

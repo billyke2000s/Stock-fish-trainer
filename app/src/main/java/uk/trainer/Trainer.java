@@ -35,8 +35,11 @@ public class Trainer extends Activity {
                 String path = r.getUrl().getPath();
                 if ("trainer.invalid".equals(r.getUrl().getHost()) && path != null && path.matches("/[a-z.]+")) {
                     try {
-                        String mime = path.endsWith(".webp") ? "image/webp" : path.endsWith(".ogg") ? "audio/ogg" : path.endsWith(".js") ? "application/javascript" : path.endsWith(".css") ? "text/css" : "text/html";
-                        return new WebResourceResponse(mime, path.endsWith(".webp") ? null : "UTF-8", getAssets().open(path.substring(1)));
+                        String mime = path.endsWith(".webp") ? "image/webp" : path.endsWith(".ogg") ? "audio/ogg"
+                                : path.endsWith(".js") || path.endsWith(".mjs") ? "application/javascript" : path.endsWith(".css") ? "text/css"
+                                : path.endsWith(".wasm") ? "application/wasm" : path.endsWith(".onnx") ? "application/octet-stream" : "text/html";
+                        boolean text = mime.startsWith("text/") || mime.equals("application/javascript");
+                        return new WebResourceResponse(mime, text ? "UTF-8" : null, getAssets().open(path.substring(1)));
                     } catch (IOException ignored) {}
                 }
                 return new WebResourceResponse("text/plain", "UTF-8", null);

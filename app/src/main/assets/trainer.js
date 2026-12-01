@@ -41,6 +41,32 @@ function showHistory() {
 const openings = [['e4','e5'],['e4','c5'],['d4','d5'],['e4','c6'],['Nf3','d5'],['c4','e5'],['d4','Nf6'],['e4','e6']];
 let mode;
 let worker, generation = 0, human, selected, pending, best, ready, previousOpening;
+let bot = BOTS[BOTS.length-1], maia, maiaId = 0;
+const usesMaia = () => mode==='cpu' && bot.engine==='maia';
+const opponent = () => mode==='cpu' ? bot.name : 'Stockfish';
+const wait = ms => new Promise(resolve=>setTimeout(resolve, ms));
+// Maia-3 runs in its own worker that stays loaded between games (the model is ~22 MB).
+function maiaRequest(payload) {
+    if (!maia) maia = new Worker('maia.js');
+    const engine = maia, id = ++maiaId;
+    return new Promise((resolve, reject) => {
+        engine.onmessage = ({data}) => { if (data.id !== id) return; data.error ? reject(new Error(data.error)) : resolve(data); };
+        engine.onerror = e => { e.preventDefault?.(); maia = null; engine.terminate(); reject(new Error(e.message || 'Maia worker failed')); };
+        engine.postMessage({id, ...payload});
+    });
+}
+function fenHistory() {
+    const replay = new Chess(), fens = [replay.fen()];
+    for (const m of game.history({verbose:true})) { replay.move({from:m.from, to:m.to, promotion:m.promotion}); fens.push(replay.fen()); }
+    return fens.slice(-8);
+}
+async function askMaia() {
+    const [reply] = await Promise.all([
+        maiaRequest({fens:fenHistory(), legal:game.moves({verbose:true}).map(uci), elo:bot.elo, randomRate:bot.randomRate, topP:bot.topP}),
+        wait(450), // a short human-like pause; Maia itself answers almost instantly
+    ]);
+    return reply;
+}
 function message(title, note='') {
     el('status').textContent = title;
     el('note').textContent = note;
@@ -100,7 +126,9 @@ function search(limit='') {
 function ended() {
     if (!game.game_over()) return false;
     ready=false;
-    message(game.in_checkmate()?(mode==='local'?(game.turn()==='w'?'Black wins by checkmate':'White wins by checkmate'):game.turn()===human?'Stockfish wins by checkmate':'You won by checkmate'):'Draw',
+    const botWon = game.in_checkmate() && game.turn()===human;
+    message(game.in_checkmate()?(mode==='local'?(game.turn()==='w'?'Black wins by checkmate':'White wins by checkmate'):botWon?opponent()+' wins by checkmate':'You won by checkmate'):'Draw',
+        mode==='cpu' && game.in_checkmate() ? '“'+(botWon?bot.win:bot.lose)+'” Tap New game to play again.' :
         game.in_threefold_repetition()?'The position repeated three times.':game.in_stalemate()?'Stalemate.':game.insufficient_material()?'Insufficient material.':'Start a new game to train again.');
     draw(); return true;
 }
@@ -110,8 +138,10 @@ async function turn() {
     if(ended()) return;
     if(mode==='local') human=game.turn();
     if(game.turn()!==human) {
-        message('Stockfish is thinking…');
-        const reply=await search();
+        message(opponent()+' is thinking…');
+        let reply;
+        try { reply = usesMaia() ? await askMaia() : await search(); }
+        catch (e) { if(token===generation){ready=false;message(opponent()+' is unavailable','Tap New game to try again. ('+e.message+')');draw();} return; }
         if(token!==generation) return;
         game.move(object(reply.move)); draw();
         if(ended()) return;
@@ -123,6 +153,7 @@ async function turn() {
     if(token!==generation) return;
     ready=true;
     if(mode==='local') message((human==='w'?'White':'Black')+' to move',game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
+    else if(mode==='cpu' && game.history().length<2 && !game.in_check()) message('“'+bot.hello+'”', 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.');
     else message(game.in_check()?'You’re in check':'Your move', 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.');
     draw();
 }
@@ -151,6 +182,13 @@ function start(){
     human=mode==='train' && Math.random()<0.5?'b':'w';
     el('hint').hidden=mode!=='train';
     if(mode==='local'){turn();return;}
+    if(usesMaia()){
+        const token=generation;
+        draw();message('Waking up '+bot.name+'…','Loading the Maia model. This takes a moment the first time.');
+        maiaRequest({warmup:true}).then(()=>{if(token===generation)turn();},
+            e=>{if(token===generation){message(bot.name+' is unavailable','Tap New game to try again. ('+e.message+')');draw();}});
+        return;
+    }
     worker=new Worker('stockfish.js');
     if(mode==='train'){
     const choices=openings.filter(o=>o!==previousOpening);
@@ -165,22 +203,61 @@ function start(){
 el('keep').onclick=()=>{if(ready&&pending){game.move(pending);turn();}};
 el('hint').onclick=()=>{if(ready){selected=best.move.slice(0,2);message('Look at '+selected,'Try moving this piece to '+best.move.slice(2,4)+'.');draw();}};
 el('fresh').onclick=start;
+function picker(show) {
+    document.querySelector('#lobby nav').hidden=show;
+    el('bot-picker').hidden=!show;
+}
+function showOpponent() {
+    const face=mode==='cpu'?bot.face:'';
+    document.querySelector('.sender').textContent=mode==='local'?'Game':opponent();
+    el('avatar-face').textContent=face;
+    document.querySelector('#match .avatar').classList.toggle('bot-face', !!face);
+}
 function screen(menu) {
     el('lobby').hidden=!menu;
+    if(menu) picker(false);
     el('match').hidden=menu;
     el('resume').hidden=!mode || game.game_over();
     document.dispatchEvent(new Event('screenchange'));
     window.scrollTo(0,0);
 }
+function begin(newMode, title, tagline) {
+    mode=newMode;
+    el('mode-title').textContent=title;
+    el('mode-tagline').textContent=tagline;
+    showOpponent();
+    screen(false);
+    start();
+}
 document.querySelectorAll('[data-mode]').forEach(button=>{
     button.onclick=()=>{
-        mode=button.dataset.mode;
-        el('mode-title').textContent=button.querySelector('b').textContent;
-        el('mode-tagline').textContent=mode==='train'?'PRACTISE · LEARN · IMPROVE':mode==='cpu'?'CHALLENGE THE ENGINE':'LOCAL · PASS AND PLAY';
-        document.querySelector('.sender').textContent=mode==='local'?'Game': 'Stockfish';
-        screen(false);
-        start();
+        if(button.dataset.mode==='cpu'){picker(true);window.scrollTo(0,0);return;}
+        begin(button.dataset.mode, button.querySelector('b').textContent, button.dataset.mode==='train'?'PRACTISE · LEARN · IMPROVE':'LOCAL · PASS AND PLAY');
     };
 });
+BOTS.forEach(b=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='bot-card';
+    button.dataset.bot=b.id;
+    const face=document.createElement('span');
+    face.className='bot-avatar'+(b.face?'':' engine');
+    face.setAttribute('aria-hidden','true');
+    face.textContent=b.face;
+    const copy=document.createElement('span');
+    copy.className='mode-copy';
+    const name=document.createElement('b');
+    name.textContent=b.name;
+    const blurb=document.createElement('span');
+    blurb.textContent=b.blurb+' · '+b.rating;
+    copy.append(name, blurb);
+    const level=document.createElement('span');
+    level.className='bot-level level-'+b.id;
+    level.textContent=b.level;
+    button.append(face, copy, level);
+    button.onclick=()=>{bot=b;begin('cpu','vs '+b.name, b.level.toUpperCase()+' · '+b.rating.toUpperCase());};
+    el('bot-list').appendChild(button);
+});
+el('bots-back').onclick=()=>picker(false);
 el('resume').onclick=()=>screen(false);
 el('menu').onclick=()=>screen(true);

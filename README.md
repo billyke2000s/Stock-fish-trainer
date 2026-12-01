@@ -4,7 +4,20 @@
 
 [**Download the Android APK**](../../releases/latest/download/Stockfish-Trainer.apk) · [All releases](../../releases)
 
-The redesigned main menu has its own original piano theme, *Quiet Opening*. Choose **Player vs CPU** for a standard game as White, or **Player vs Player** to pass the phone after each move. **Menu → Resume game** returns to the current board.
+The redesigned main menu has its own original piano theme, *Quiet Opening*. Choose **Player vs CPU** to pick an opponent and play as White, or **Player vs Player** to pass the phone after each move. **Menu → Resume game** returns to the current board.
+
+### Opponents
+
+**Player vs CPU** lets you pick who you play against:
+
+| Level | Opponent | Plays like |
+|---|---|---|
+| Easy | Pip 🐣 | A first-week beginner who often leaves pieces hanging |
+| Medium | Rosa 🌻 | A casual player who knows the basics but misses tactics |
+| Hard | Viktor 🎩 | A club player who punishes mistakes |
+| Very hard | Stockfish | The full engine |
+
+Pip, Rosa and Viktor run on [Maia-3](https://github.com/CSSLab/maia3), a neural network trained on real human games that predicts the move a person at a given rating would play. Pip also plays a random move about a third of the time. The ratings shown in the app are rough guides, not measured results. Everything runs on the phone with no internet connection.
 
 ### Your first game
 
@@ -21,7 +34,7 @@ Tap **♫ Music** for the three-song original soundtrack. Choose Between Moves, 
 |---|---|
 | Android | 7.0 or later with a modern Android System WebView |
 | Internet during play | None required |
-| Engine | Stockfish.js 10.0.2, running locally |
+| Engines | Stockfish.js 10.0.2 and Maia-3 (5M) via ONNX Runtime Web, running locally |
 | First release | Debug-signed APK for device testing |
 
 ### Build from source
@@ -35,8 +48,8 @@ python3 music/opening.py
 gradle assembleDebug
 ```
 
-Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifies the downloaded engine and chess rules packages against pinned SHA-256 hashes.
+Find the APK under `app/build/outputs/apk/debug/`. The preparation script downloads the engines, the Maia-3 model and the chess rules package from npm and verifies each against a pinned SHA-256 hash. The model and runtime add about 37 MB of assets.
 
 ### Credits
 
-[Stockfish.js](https://github.com/niklasf/stockfish.js) powers the opponent and move analysis. [chess.js](https://github.com/jhlywa/chess.js) handles legal moves and game outcomes. See [COPYING](COPYING) and [CHESS-LICENSE](CHESS-LICENSE).
+[Stockfish.js](https://github.com/niklasf/stockfish.js) powers the opponent and move analysis. [chess.js](https://github.com/jhlywa/chess.js) handles legal moves and game outcomes. [Maia-3](https://github.com/CSSLab/maia3) by the University of Toronto CSSLab (code AGPL-3.0) powers the human-like opponents; the 5M weights come from the [maia3-js](https://www.npmjs.com/package/maia3-js) package (MIT), whose board encoding the app follows. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) runs the model. See [COPYING](COPYING) and [CHESS-LICENSE](CHESS-LICENSE).

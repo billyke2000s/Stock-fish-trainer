@@ -63,4 +63,4 @@ jobs:
           "$aapt" dump badging Stockfish-Trainer.apk > package.txt
           grep -F "versionName='$version'" package.txt
           grep -F "name='uk.trainer.chess'" package.txt
-          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Exact original v1.1.6 chess piece artwork and styling restored. The v1.1.8 sage and emerald board colours and larger landscape layout are retained. Game rules, coaching and music unchanged. Debug-signed APK."
+          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Player vs CPU now has four opponents: Pip (Easy), Rosa (Medium) and Viktor (Hard) are powered by Maia-3, a human-like model that runs offline; Stockfish stays as Very hard. Train mode and Player vs Player unchanged. Debug-signed APK."
