@@ -84,7 +84,7 @@ function draw() {
         }
     }
     for (let i=0;i<64;i++) {
-        const n = human==='b' ? 63-i : i;
+        const n = mode!=='local' && human==='b' ? 63-i : i;
         const file=n%8, row=Math.floor(n/8);
         const square='abcdefgh'[file]+(8-row), piece=game.get(square);
         if (i % 8 === 0) {
