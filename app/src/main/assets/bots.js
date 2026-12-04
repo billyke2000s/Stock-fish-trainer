@@ -6,15 +6,11 @@
 // human at that level might play, lower = sticks to the likeliest moves).
 const BOTS = [
     {id:'pip', level:'Easy', name:'Pip', face:'🐣', rating:'~250–400', blurb:'Just learned how the pieces move',
-        engine:'maia', elo:600, randomRate:0.35, topP:1,
-        hello:'Hi! I just learned how the horse moves!'},
+        engine:'maia', elo:600, randomRate:0.35, topP:1},
     {id:'rosa', level:'Medium', name:'Rosa', face:'🌻', rating:'~900–1100', blurb:'Knows the basics, misses tactics',
-        engine:'maia', elo:1100, randomRate:0.03, topP:0.95,
-        hello:'I play at the park on Sundays. Your move!'},
+        engine:'maia', elo:1100, randomRate:0.03, topP:0.95},
     {id:'viktor', level:'Hard', name:'Viktor', face:'🎩', rating:'~1600–1800', blurb:'Club player who punishes mistakes',
-        engine:'maia', elo:1800, randomRate:0, topP:0.7,
-        hello:'Good luck. You will need it.'},
+        engine:'maia', elo:1800, randomRate:0, topP:0.7},
     {id:'stockfish', level:'Very hard', name:'Stockfish', face:'', rating:'Engine', blurb:'The full Stockfish engine',
-        engine:'stockfish',
-        hello:'Calculating…'},
+        engine:'stockfish'},
 ];
