@@ -12,7 +12,7 @@ const taunts = (() => {
  function train(m,best,played){return classify(best,played);}
  function prompt(id,event,unused='',previous='') {
   const task=event==='greeting'?'Invent a fresh opening challenge.':event==='big blunder'?'Mock the opponent for a huge mistake. Do not praise them.':event==='blunder'?'Tease the opponent for a bad mistake. Do not praise them.':event==='good move'?'Give grudging credit with a witty competitive jab.':event==='win'?'Celebrate beating the opponent with a witty jab.':event==='loss'?'React to losing in character.':'React to a draw in character.';
-  return '<|im_start|>system\nYou are '+(voices[id]||'a witty rival')+'. Write one original short spoken line, not chess analysis. No board details, no move suggestions, no invented facts. Avoid generic praise. /no_think<|im_end|>\n<|im_start|>user\n'+task+(previous?' Do not repeat: '+previous:'')+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n';
+  return '<bos><start_of_turn>user\nRoleplay as '+(voices[id]||'a witty rival')+'. Speak directly to the other player. '+task+' One short spoken sentence, no narration, no chess analysis, no quotes or markdown. Be original and playful.'+(previous?' Do not repeat this previous remark: '+previous:'')+'<end_of_turn>\n<start_of_turn>model\n';
  }
  function line(text,previous='') {
   const value=text.split(/\r?\n/).map(s=>s.replace(/^[“"\s]+|[”"\s]+$/g,'').trim()).find(s=>s&&s.length<=240&&!/[<>]/.test(s))||'';

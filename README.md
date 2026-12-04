@@ -21,7 +21,7 @@ Pip, Rosa and Viktor run on [Maia-3](https://github.com/CSSLab/maia3), a neural 
 
 ### Automatic local AI dialogue
 
-On supported 64-bit Android devices, the app automatically downloads the 484 MB Qwen3-0.6B model on launch, including over mobile data. Once installed, Qwen generates original greetings and move-specific dialogue offline in Train and Player vs CPU. Gameplay continues while the model downloads or generates responses.
+On supported 64-bit Android devices, the app automatically downloads the 806 MB Gemma 3 1B IT model on launch, including over mobile data. Once installed, Gemma generates original greetings and move-specific dialogue offline in Train and Player vs CPU. Gameplay continues while the model downloads or generates responses.
 
 
 ### Your first game
@@ -53,10 +53,10 @@ python3 music/opening.py
 gradle assembleDebug
 ```
 
-Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifies the npm assets and fetches the pinned llama.cpp revision. The Qwen weights are downloaded by the app automatically on launch.
+Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifies the npm assets and fetches the pinned llama.cpp revision. The Gemma weights are downloaded by the app automatically on launch.
 
 ### Credits
 
 [Stockfish.js](https://github.com/niklasf/stockfish.js) powers the opponent and move analysis. [chess.js](https://github.com/jhlywa/chess.js) handles legal moves and game outcomes. [Maia-3](https://github.com/CSSLab/maia3) by the University of Toronto CSSLab (code AGPL-3.0) powers the human-like opponents; the 5M weights come from the [maia3-js](https://www.npmjs.com/package/maia3-js) package (MIT), whose board encoding the app follows. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) runs the model. See [COPYING](COPYING) and [CHESS-LICENSE](CHESS-LICENSE).
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Qwen3-0.6B (Apache 2.0) using [Bartowski’s Q4_K_M quantization](https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF).
+[llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Gemma 3 1B IT ([Gemma terms](https://ai.google.dev/gemma/terms)) using [Bartowski’s Q4_K_M quantization](https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF).

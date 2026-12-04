@@ -20,10 +20,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class LocalTaunts {
-    private static final String MODEL_URL = "https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/"
-            + "60b85c0e3d8fe0f6474f406922a26d12aca4550d/Qwen_Qwen3-0.6B-Q4_K_M.gguf";
-    private static final String MODEL_SHA256 = "9acfc1e001311f34b4252001b626f2e466d592a42065f66571bff3790d4e1b14";
-    private static final long MODEL_BYTES = 484220320;
+    private static final String MODEL_URL = "https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/"
+            + "fd9cc90e35ad30626265b03534320330c830bd80/google_gemma-3-1b-it-Q4_K_M.gguf";
+    private static final String MODEL_SHA256 = "12bf0fff8815d5f73a3c9b586bd8fee8e7b248c935de70dec367679873d0f29d";
+    private static final long MODEL_BYTES = 806058496;
 
     private final Activity activity;
     private final WebView webView;
@@ -45,7 +45,7 @@ public final class LocalTaunts {
     LocalTaunts(Activity activity, WebView webView) {
         this.activity = activity;
         this.webView = webView;
-        modelFile = new File(activity.getNoBackupFilesDir(), "qwen3-0.6b-q4.gguf");
+        modelFile = new File(activity.getNoBackupFilesDir(), "gemma3-1b-it-q4.gguf");
         supported = loadLibrary();
     }
 
@@ -88,7 +88,7 @@ public final class LocalTaunts {
     }
 
     private void downloadModel() throws Exception {
-        File temporary = File.createTempFile("qwen-", ".part", activity.getCacheDir());
+        File temporary = File.createTempFile("gemma-", ".part", activity.getCacheDir());
         HttpURLConnection connection = (HttpURLConnection) new URL(MODEL_URL).openConnection();
         try {
             connection.setConnectTimeout(15000);
@@ -117,6 +117,7 @@ public final class LocalTaunts {
             }
             if (count != MODEL_BYTES || !Arrays.equals(digest.digest(), expected)) throw new IOException("Model checksum failed");
             if (!temporary.renameTo(modelFile)) throw new IOException("Model could not be saved");
+            new File(activity.getNoBackupFilesDir(), "qwen3-0.6b-q4.gguf").delete();
         } finally {
             connection.disconnect();
             temporary.delete();
