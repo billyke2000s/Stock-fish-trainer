@@ -94,7 +94,7 @@ function updateTauntToggle() {
     button.hidden=!mode || mode==='local' || tauntState==='installed';
     button.disabled=tauntState!=='download-error' && tauntState!=='load-error';
     button.removeAttribute('aria-pressed');
-    button.textContent=({missing:'Preparing local AI (484 MB)…',downloading:'Downloading local AI… '+tauntProgress+'%', 'download-error':'AI download failed · retry','load-error':'AI failed to load · retry', unavailable:'Local AI unavailable on this device',installed:''})[tauntState];
+    button.textContent=({missing:'Preparing local AI (806 MB)…',downloading:'Downloading local AI… '+tauntProgress+'%', 'download-error':'AI download failed · retry','load-error':'AI failed to load · retry', unavailable:'Local AI unavailable on this device',installed:''})[tauntState];
     tauntBridge?.enable(active);
     if (tauntState==='missing') tauntBridge?.download();
 }
