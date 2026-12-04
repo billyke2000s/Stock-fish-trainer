@@ -406,3 +406,5 @@ main:has(#match:not([hidden])){width:min(100%,600px);padding:0}
 #match .promotion-choices button{display:grid;gap:4px;place-items:center;font:2.5rem Georgia,serif;background:#254535;color:#ebce92;border:1px solid #ae925e;border-radius:12px;padding:12px 2px}
 #match .promotion-choices span{font:600 .7rem system-ui,sans-serif}
 #match #promotion-cancel{background:transparent;color:#ead6a9;border-color:#7d6b49}
+
+.banter-warning{font-size:.8rem;color:#eed4a0;margin:.5rem 0 0} #offensive-banter[aria-pressed=true]{border-color:#d19a68;background:#563723;color:#ffe4be}
