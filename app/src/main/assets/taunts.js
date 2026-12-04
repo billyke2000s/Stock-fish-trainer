@@ -51,7 +51,8 @@ const taunts = (() => {
 
     function line(text, facts) {
         const reply = text.split(/\r?\n/)[0].replace(/^[“"\s]+|[”"\s]+$/g, '').trim();
-        if (!reply || reply.length > 160 || /[<>*]|\b[a-h][1-8]\b/i.test(reply)) return '';
+        const moveNotation = /\b(?:[KQRBN][a-h1-8]?x?|[a-h]x)?[a-h][1-8]\b|\b[O0]-[O0]\b/i;
+        if (!reply || reply.length > 160 || /[<>*]/.test(reply) || moveNotation.test(reply)) return '';
         for (const [, term] of reply.toLowerCase().matchAll(/\b(pawn|knight|bishop|rook|queen|king|checkmate)s?\b/g)) {
             if (!facts.includes(term)) return '';
         }
