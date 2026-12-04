@@ -21,7 +21,7 @@ Pip, Rosa and Viktor run on [Maia-3](https://github.com/CSSLab/maia3), a neural 
 
 ### Optional AI taunts
 
-Tap **Get AI taunts (484 MB)** in a **Train** or **Player vs CPU** match to download [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) on a 64-bit Android device. After the one-time download, Qwen generates fresh lines offline using the opponent's personality and what happened on the board. In Train, it can react to blunders, missed mates and strong tactical moves. In CPU matches, it reacts to captures, checks, promotions and checkmates. Replies run in the background, so the board is ready even while Qwen is composing one.
+Tap **automatic 484 MB local AI download** in a **Train** or **Player vs CPU** match to download [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) on a 64-bit Android device. After the one-time download, Qwen generates fresh lines offline using the opponent's personality and what happened on the board. In Train, it can react to blunders, missed mates and strong tactical moves. In CPU matches, it reacts to captures, checks, promotions and checkmates. Replies run in the background, so the board is ready even while Qwen is composing one.
 
 Tap **AI taunts on** to switch them off. The app remembers your choice.
 
