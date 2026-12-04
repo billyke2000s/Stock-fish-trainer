@@ -19,6 +19,7 @@ public class Trainer extends Activity {
     private static final int SAVE_PGN_REQUEST=203;
     private String pendingPgn;
     private WebView chessView;
+    private LocalTaunts localTaunts;
     public class ExportBridge {
         @JavascriptInterface public void savePgn(String pgn) {
             runOnUiThread(() -> {
@@ -51,6 +52,8 @@ public class Trainer extends Activity {
         super.onCreate(state);
         WebView view = new WebView(this);
         chessView=view;
+        localTaunts = new LocalTaunts(this, view);
+        view.addJavascriptInterface(localTaunts, "AndroidTaunts");
         view.addJavascriptInterface(new ExportBridge(),"AndroidPgn");
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.setBackgroundColor(0xff101a17);
@@ -86,6 +89,11 @@ public class Trainer extends Activity {
         setContentView(frame);
         updateSystemBars();
         view.loadUrl("https://trainer.invalid/index.html");
+    }
+
+    @Override protected void onDestroy() {
+        if (localTaunts != null) localTaunts.close();
+        super.onDestroy();
     }
 
     // Reclaim the status/navigation bars for the board in landscape.

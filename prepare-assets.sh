@@ -28,3 +28,14 @@ fetch onnxruntime-web 1.31.1 bdccdb9fbb9ab537247c0c734e9b1d2b1b338b4f2a09faa58f0
 fetch maia3-js 0.2.0 2eb36817b6bee60d7df2a16fd5a215c46702df2c1e388d1879c665e9a4fc160c \
     models/maia3_5m.onnx maia.onnx
 echo "f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804  $assets/maia.onnx" | sha256sum -c -
+
+# Pin the source used by the Android CPU inference library.
+llama_dir=app/src/main/cpp/llama.cpp
+llama_commit=4762ad7316dcdec20016ab5985fb46a27902204d
+if [[ ! -e "$llama_dir/.git" ]]; then
+    git clone --depth 1 --branch b6000 https://github.com/ggml-org/llama.cpp.git "$llama_dir"
+fi
+if [[ "$(git -C "$llama_dir" rev-parse HEAD)" != "$llama_commit" ]]; then
+    echo "Unexpected llama.cpp revision in $llama_dir (expected $llama_commit)" >&2
+    exit 1
+fi
