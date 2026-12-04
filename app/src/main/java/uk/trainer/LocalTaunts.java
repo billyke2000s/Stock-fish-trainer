@@ -27,7 +27,38 @@ public final class LocalTaunts {
 
     private final Activity activity;
     private final WebView webView;
-    private final File modelFile;
+    private static final String[][] MODELS = {
+        {"standard","bartowski/google_gemma-3-1b-it-GGUF","google_gemma-3-1b-it-Q4_K_M.gguf"},
+        {"abliterated","bartowski/huihui-ai_gemma-3-1b-it-abliterated-GGUF","gemma-3-1b-it-abliterated-Q4_K_M.gguf"},
+        {"heretic","saidutta69/gemma-3-1b-it-heretic","gemma-3-1b-it-heretic-Q4_K_M.gguf"},
+        {"heretic-abliterated","mradermacher/gemma-3-1b-it-heretic-abliterated-uncensored-GGUF","gemma-3-1b-it-heretic-abliterated-uncensored.Q4_K_M.gguf"},
+        {"heretic-extreme","mradermacher/gemma-3-1b-it-heretic-extreme-uncensored-abliterated-GGUF","gemma-3-1b-it-heretic-extreme-uncensored-abliterated.Q4_K_M.gguf"},
+        {"llama-roleplay","mradermacher/Llama3.2-1B-RolePlaying-Full-GGUF","Llama3.2-1B-RolePlaying-Full.Q4_K_M.gguf"},
+        {"llama-uncensored","tensorblock/llama3.2-1b-Uncensored-GGUF","llama3.2-1b-Uncensored-Q4_K_M.gguf"}
+    };
+    private volatile String selected = "standard";
+    private volatile File modelFile;
+    private String[] entry(String id) { for(String[] m:MODELS) if(m[0].equals(id)) return m; return null; }
+    private File file(String id) { return new File(activity.getNoBackupFilesDir(), id.equals("standard")?"gemma3-1b-it-q4.gguf":"dialogue-"+id+".gguf"); }
+    @JavascriptInterface public String selectedModel(){return selected;}
+    @JavascriptInterface public boolean installed(String id){return entry(id)!=null && valid(file(id),id);}
+    private boolean valid(File f,String id){return id.equals("standard")?f.length()==MODEL_BYTES:f.isFile()&&f.length()>0&&f.length()<1000000000L;}
+    @JavascriptInterface public void selectModel(String id){
+        activity.runOnUiThread(()->{
+            if(closed||downloading||entry(id)==null||id.equals(selected))return;
+            active=false;pendingPrompt=null;selected=id;modelFile=file(id);
+            activity.getPreferences(0).edit().putString("dialogueModel",id).apply();
+            worker.execute(this::unload);
+            status(state(),0);
+        });
+    }
+    @JavascriptInterface public void deleteModel(String id){
+        activity.runOnUiThread(()->{
+            if(closed||downloading||entry(id)==null||id.equals(selected))return;
+            file(id).delete();
+            status(state(),0);
+        });
+    }
     private final boolean supported;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(() -> {
         Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT);
@@ -45,7 +76,9 @@ public final class LocalTaunts {
     LocalTaunts(Activity activity, WebView webView) {
         this.activity = activity;
         this.webView = webView;
-        modelFile = new File(activity.getNoBackupFilesDir(), "gemma3-1b-it-q4.gguf");
+        selected=activity.getPreferences(0).getString("dialogueModel","standard");
+        if(entry(selected)==null)selected="standard";
+        modelFile=file(selected);
         supported = loadLibrary();
     }
 
@@ -62,7 +95,7 @@ public final class LocalTaunts {
     @JavascriptInterface public String state() {
         if (!supported) return "unavailable";
         if (downloading) return "downloading";
-        return modelFile.length() == MODEL_BYTES ? "installed" : "missing";
+        return valid(modelFile,selected) ? "installed" : "missing";
     }
 
     @JavascriptInterface public void download() {
@@ -88,8 +121,28 @@ public final class LocalTaunts {
     }
 
     private void downloadModel() throws Exception {
-        File temporary = File.createTempFile("gemma-", ".part", activity.getCacheDir());
-        HttpURLConnection connection = (HttpURLConnection) new URL(MODEL_URL).openConnection();
+        String id=selected;
+        long bytes=MODEL_BYTES;
+        String hash=MODEL_SHA256, url=MODEL_URL;
+        if(!id.equals("standard")){
+            String[] m=entry(id);
+            HttpURLConnection meta=(HttpURLConnection)new URL("https://huggingface.co/api/models/"+m[1]+"/tree/main").openConnection();
+            meta.setConnectTimeout(15000);meta.setReadTimeout(20000);
+            try(InputStream input=meta.getInputStream()){
+                java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+                byte[] buf=new byte[8192];int n;
+                while((n=input.read(buf))!=-1){data.write(buf,0,n);if(data.size()>2000000)throw new IOException("Metadata too large");}
+                org.json.JSONArray entries=new org.json.JSONArray(data.toString("UTF-8"));
+                JSONObject found=null;
+                for(int i=0;i<entries.length();i++){JSONObject e=entries.getJSONObject(i);if(m[2].equals(e.optString("path")))found=e;}
+                if(found==null)throw new IOException("Model file not found");
+                bytes=found.getLong("size");hash=found.getJSONObject("lfs").getString("oid");
+                if(bytes<=0||bytes>=1000000000L||!hash.matches("[a-fA-F0-9]{64}"))throw new IOException("Invalid model metadata or exceeds 1 GB");
+                url="https://huggingface.co/"+m[1]+"/resolve/main/"+m[2];
+            }finally{meta.disconnect();}
+        }
+        File temporary = File.createTempFile("dialogue-", ".part", activity.getNoBackupFilesDir());
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         try {
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(20000);
@@ -101,10 +154,10 @@ public final class LocalTaunts {
                 int read;
                 while ((read = input.read(buffer)) != -1) {
                     count += read;
-                    if (closed || count > MODEL_BYTES) throw new IOException("Model download stopped");
+                    if (closed || count > bytes) throw new IOException("Model download stopped");
                     digest.update(buffer, 0, read);
                     output.write(buffer, 0, read);
-                    int percent = (int) (100 * count / MODEL_BYTES);
+                    int percent = (int) (100 * count / bytes);
                     if (percent >= previousPercent + 5) {
                         previousPercent = percent;
                         status("downloading", percent);
@@ -113,11 +166,11 @@ public final class LocalTaunts {
             }
             byte[] expected = new byte[32];
             for (int i = 0; i < expected.length; i++) {
-                expected[i] = (byte) Integer.parseInt(MODEL_SHA256.substring(i * 2, i * 2 + 2), 16);
+                expected[i] = (byte) Integer.parseInt(hash.substring(i * 2, i * 2 + 2), 16);
             }
-            if (count != MODEL_BYTES || !Arrays.equals(digest.digest(), expected)) throw new IOException("Model checksum failed");
+            if (count != bytes || !Arrays.equals(digest.digest(), expected)) throw new IOException("Model checksum failed");
             if (!temporary.renameTo(modelFile)) throw new IOException("Model could not be saved");
-            new File(activity.getNoBackupFilesDir(), "qwen3-0.6b-q4.gguf").delete();
+
         } finally {
             connection.disconnect();
             temporary.delete();
