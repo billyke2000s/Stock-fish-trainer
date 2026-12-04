@@ -48,6 +48,7 @@ let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
 let deferredTaunt = '', aiRetryTimer = null, aiRetries = 0;
 let tauntRequest = 0;
+let offensiveBanter = localStorage.getItem('offensiveBanter') === 'true';
 let lastTaunt = '', shownTaunt = 0, tauntFloor = 0, greeted = false;
 function resetTaunts(){greeted=false;tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';}
 const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
@@ -89,6 +90,7 @@ function aiActive() {
     return tauntState === 'installed' && mode !== 'local' && !!mode && el('lobby').hidden;
 }
 function updateTauntToggle() {
+    el('banter-settings').hidden=!mode || mode==='local';
     const button=el('toggle-taunts');
     const active=aiActive();
     button.hidden=!mode || mode==='local' || tauntState==='installed';
@@ -102,7 +104,7 @@ function requestTaunt(facts) {
     if (!facts || !mode || mode==='local') return;
     if (!aiActive()) {deferredTaunt=facts;return;}
     deferredTaunt='';
-    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, '', lastTaunt));
+    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, offensiveBanter, lastTaunt));
 }
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
@@ -352,5 +354,8 @@ el('bots-back').onclick=()=>picker(false);
 el('resume').onclick=()=>screen(false);
 el('menu').onclick=()=>screen(true);
 
+function updateBanterSetting(){const button=el('offensive-banter');button.textContent='Offensive mode: '+(offensiveBanter?'On':'Off');button.setAttribute('aria-pressed',String(offensiveBanter));}
+el('offensive-banter').onclick=()=>{offensiveBanter=!offensiveBanter;localStorage.setItem('offensiveBanter',String(offensiveBanter));tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';updateBanterSetting();};
+updateBanterSetting();
 // Begin the one-time model installation on application launch.
 updateTauntToggle();
