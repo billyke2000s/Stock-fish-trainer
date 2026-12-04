@@ -3,7 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['app/**', 'music/**', '.github/workflows/android.yml']
+    paths: ['app/**', 'music/**', 'prepare-assets.sh', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['app/**', 'music/**', 'prepare-assets.sh', '.github/workflows/android.yml']
 permissions:
   contents: write
 jobs:
@@ -15,19 +17,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify Android SDK 35
+      - name: Set up Android SDK and native build tools
         shell: bash
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [[ ! -d "$sdk/platforms/android-35" || ! -d "$sdk/build-tools/34.0.0" ]]; then
-            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-            if [[ ! -x "$manager" ]]; then
-              manager=$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
-            fi
-            test -x "$manager"
-            "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;34.0.0'
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$manager" ]]; then
+            manager=$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
           fi
+          test -x "$manager"
+          "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;34.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v5
@@ -63,4 +63,4 @@ jobs:
           "$aapt" dump badging Stockfish-Trainer.apk > package.txt
           grep -F "versionName='$version'" package.txt
           grep -F "name='uk.trainer.chess'" package.txt
-          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Player vs CPU now has four opponents: Pip (Easy), Rosa (Medium) and Viktor (Hard) are powered by Maia-3, a human-like model that runs offline; Stockfish stays as Very hard. Train mode and Player vs Player unchanged. Debug-signed APK."
+          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Optional on-device Qwen dialogue reacts to moves in Train and Player vs CPU. Enable it with Get AI taunts. The model downloads once on supported 64-bit devices and then runs offline. Debug-signed APK."

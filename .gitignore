@@ -7,3 +7,5 @@ app/src/main/assets/ort.wasm.js
 app/src/main/assets/ortwasm.mjs
 app/src/main/assets/ortwasm.wasm
 app/src/main/assets/maia.onnx
+app/src/main/cpp/llama.cpp/
+.cxx/
