@@ -48,8 +48,8 @@ let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
 let deferredTaunt = '', aiRetryTimer = null, aiRetries = 0;
 let tauntRequest = 0;
-let lastTaunt = '', shownTaunt = 0, tauntFloor = 0;
-function resetTaunts(){tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';}
+let lastTaunt = '', shownTaunt = 0, tauntFloor = 0, greeted = false;
+function resetTaunts(){greeted=false;tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';}
 const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
 function updateEvaluation(){const panel=el('eval-panel');panel.hidden=mode==='local';if(panel.hidden)return;const score=lastEvaluation;el('eval-score').textContent=Number.isFinite(score)?(score>=0?'+':'')+(score/100).toFixed(1):'—';el('eval-fill').style.width=Number.isFinite(score)?(50+50*Math.tanh(score/500))+'%':'50%';}
 function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
@@ -102,9 +102,7 @@ function requestTaunt(facts) {
     if (!facts || !mode || mode==='local') return;
     if (!aiActive()) {deferredTaunt=facts;return;}
     deferredTaunt='';
-    const history=game.history();
-    const context='Completed plies: '+history.length+'; move number '+(Math.floor(history.length/2)+1)+'; recent moves: '+history.slice(-6).join(' ')+'; position: '+game.fen()+(Number.isFinite(lastEvaluation)?'; engine evaluation '+lastEvaluation+' cp':'');
-    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, context, lastTaunt));
+    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, '', lastTaunt));
 }
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
@@ -121,7 +119,7 @@ window.localTauntStatus = (state, progress) => {
 };
 window.localTauntReply = (request, text) => {
     if (request <= tauntFloor || request <= shownTaunt || !aiActive()) return;
-    const line = taunts.line(text);
+    const line = taunts.line(text,lastTaunt);
     if (line) {shownTaunt=request;lastTaunt=line;el('move-taunt').textContent = '“' + line + '”';}
 };
 function draw() {
@@ -184,7 +182,7 @@ function ended() {
         mode==='cpu' && game.in_checkmate() ? 'Tap New game to play again.' :
         game.in_threefold_repetition()?'The position repeated three times.':game.in_stalemate()?'Stalemate.':game.insufficient_material()?'Insufficient material.':'Start a new game to train again.');
     draw();
-    if (game.in_checkmate()) requestTaunt(botWon ? 'you just beat the rival by checkmate' : 'the rival just beat you by checkmate');
+    requestTaunt(game.in_checkmate()?(botWon?'win':'loss'):'draw');
     return true;
 }
 async function turn({playerMove, comment=''} = {}) {
@@ -200,7 +198,6 @@ async function turn({playerMove, comment=''} = {}) {
         if(token!==generation) return;
         const opponentMove = game.move(object(reply.move));
         draw();
-        if (mode !== 'local') comment = [comment, taunts.match(mode==='cpu'?playerMove:null, opponentMove)].filter(Boolean).join('; ');
         if(ended()) return;
     }
     if(mode==='train') {
@@ -212,7 +209,7 @@ async function turn({playerMove, comment=''} = {}) {
     if(mode==='local') message((human==='w'?'White':'Black')+' to move',game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
     else message(game.in_check()?'You’re in check':'Your move', 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.');
     draw();
-    requestTaunt(comment || (!lastTaunt ? 'Opening of a new match. Greet your rival in character, with a fresh playful challenge. You play '+(human==='w'?'Black':'White')+'.' : 'React to the current position.'));
+    if(comment){greeted=true;requestTaunt(comment);}else if(!greeted){greeted=true;requestTaunt('greeting');}
 }
 async function tap(square) {
     if(!ready)return;
@@ -223,9 +220,19 @@ async function tap(square) {
     if (options[0]) await playMove(options[0]);
 }
 async function playMove(move) {
-    if (mode !== 'train') {
-        redoStack = [];
-        turn({playerMove: game.move(move)});
+    if(mode==='local'){redoStack=[];turn({playerMove:game.move(move)});return;}
+    if(mode==='cpu'){
+        const token=generation;
+        ready=false;selected=null;draw();
+        message('Evaluating your move…');
+        const preferred=await search();
+        if(token!==generation)return;
+        const played=uci(move)===preferred.move?preferred:await search(uci(move));
+        if(token!==generation)return;
+        const facts=taunts.train(move,preferred,played);
+        redoStack=[];
+        const actual=game.move(move);
+        turn({playerMove:actual,comment:facts});
         return;
     }
     selected=null; pending=null;ready=false;draw();
@@ -250,13 +257,6 @@ function start(){
     human=mode==='train' && Math.random()<0.5?'b':'w';
     el('hint').hidden=mode!=='train';
     if(mode==='local'){turn();return;}
-    if(usesMaia()){
-        const token=generation;
-        draw();message('Waking up '+bot.name+'…','Loading the Maia model. This takes a moment the first time.');
-        maiaRequest({warmup:true}).then(()=>{if(token===generation)turn();},
-            e=>{if(token===generation){message(bot.name+' is unavailable','Tap New game to try again. ('+e.message+')');draw();}});
-        return;
-    }
     worker=new Worker('stockfish.js');
     if(mode==='train'){
     const choices=openings.filter(o=>o!==previousOpening);
@@ -265,7 +265,7 @@ function start(){
     }
     draw();message('Starting engine…');
     worker.onerror=()=>{ready=false;message('Engine unavailable','Tap New game to restart.');draw();};
-    worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('setoption name Hash value 8');worker.postMessage('isready');}if(data==='readyok')turn();};
+    worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('setoption name Hash value 8');worker.postMessage('isready');}if(data==='readyok'){const token=generation;if(usesMaia()){message('Waking up '+bot.name+'…');maiaRequest({warmup:true}).then(()=>{if(token===generation)turn();},e=>{if(token===generation){message(bot.name+' is unavailable',e.message);draw();}});}else turn();}};
     worker.postMessage('uci');
 }
 document.querySelectorAll('[data-promotion]').forEach(button => button.onclick = () => {
@@ -278,13 +278,13 @@ document.querySelectorAll('[data-promotion]').forEach(button => button.onclick =
     if (move) playMove(move);
 });
 el('promotion-cancel').onclick=()=>{promotionPending=null;el('promotion-modal').hidden=true;draw();};
-el('keep').onclick=()=>{if(ready&&pending){redoStack=[];const accepted=game.move(pending);turn({comment:'Rival chose to play '+taunts.move(accepted)});}};
+el('keep').onclick=()=>{if(ready&&pending){redoStack=[];game.move(pending);turn();}};
 el('hint').onclick=()=>{if(ready){selected=best.move.slice(0,2);message('Look at '+selected,'Try moving this piece to '+best.move.slice(2,4)+'.');draw();}};
 el('fresh').onclick=start;
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
 el('toggle-taunts').onclick=()=>{
     if(tauntState==='download-error'){clearTimeout(aiRetryTimer);aiRetries=0;tauntBridge.download();}
-    if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();requestTaunt(deferredTaunt||'React to the current match position.');}
+    if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();requestTaunt(deferredTaunt||'greeting');}
 };
 el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
 el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};
