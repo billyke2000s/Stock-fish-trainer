@@ -52,9 +52,9 @@ std::string generate_taunt(LocalModel *model, const std::string &prompt) {
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free
     };
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(32, 1.15f, 0.0f, 0.0f));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(20));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(0.8f, 1));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(0.95f, 1));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.9f));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string line;
