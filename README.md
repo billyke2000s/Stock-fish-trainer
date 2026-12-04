@@ -60,3 +60,5 @@ Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifi
 [Stockfish.js](https://github.com/niklasf/stockfish.js) powers the opponent and move analysis. [chess.js](https://github.com/jhlywa/chess.js) handles legal moves and game outcomes. [Maia-3](https://github.com/CSSLab/maia3) by the University of Toronto CSSLab (code AGPL-3.0) powers the human-like opponents; the 5M weights come from the [maia3-js](https://www.npmjs.com/package/maia3-js) package (MIT), whose board encoding the app follows. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) runs the model. See [COPYING](COPYING) and [CHESS-LICENSE](CHESS-LICENSE).
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Gemma 3 1B IT ([Gemma terms](https://ai.google.dev/gemma/terms)) using [Bartowski’s Q4_K_M quantization](https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF).
+
+**Offensive mode:** In Opponent dialogue settings, enable optional crude, profanity-heavy generated banter. Off by default; the preference is saved locally.
