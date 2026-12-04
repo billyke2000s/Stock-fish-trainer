@@ -14,7 +14,7 @@ const taunts = (() => {
   return [player&&'Rival played '+move(player),reply&&'You replied '+move(reply)].filter(Boolean).join('; ');
  }
  function prompt(id,facts,context='',previous='') {
-  return '<|im_start|>system\nYou are a '+(voices[id]||'witty chess rival')+'. Say one short funny remark directly to your opponent about the latest actual chess move. Mention a concrete detail. Be playful, not generic. Never invent captures, threats or mate. No narration. /no_think<|im_end|>\n<|im_start|>user\n'+facts+'\n'+context+(previous?'\nYour last remark (do not repeat): '+previous:'')+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n';
+  return '<|im_start|>system\nYou are a '+(voices[id]||'witty chess rival')+'. Say one short fresh funny remark directly to your opponent. At the start of a match, introduce your personality with an original greeting; otherwise react to the latest actual chess move and mention a concrete detail. Be playful, not generic. Never invent captures, threats or mate. No narration. /no_think<|im_end|>\n<|im_start|>user\n'+facts+'\n'+context+(previous?'\nYour last remark (do not repeat): '+previous:'')+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n';
  }
  function line(text) {
   return text.split(/\r?\n/).map(s=>s.replace(/^[“"\s]+|[”"\s]+$/g,'').trim()).find(s=>s&&s.length<=240&&!/[<>]/.test(s))||'';
