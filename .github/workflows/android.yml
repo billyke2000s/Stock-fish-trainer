@@ -40,7 +40,7 @@ jobs:
           sudo apt-get install -y python3-numpy libfluidsynth3 timgm6mb-soundfont ffmpeg
           /usr/bin/python3 music/opening.py
       - run: gradle assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Stockfish-Trainer-APK
           path: app/build/outputs/apk/debug/*.apk
@@ -63,4 +63,4 @@ jobs:
           "$aapt" dump badging Stockfish-Trainer.apk > package.txt
           grep -F "versionName='$version'" package.txt
           grep -F "name='uk.trainer.chess'" package.txt
-          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Optional on-device Qwen dialogue reacts to moves in Train and Player vs CPU. Enable it with Get AI taunts. The model downloads once on supported 64-bit devices and then runs offline. Debug-signed APK."
+          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Automatic local Qwen dialogue reacts to Stockfish move-quality classifications. The model downloads once on supported 64-bit devices and then runs offline. Debug-signed APK."
