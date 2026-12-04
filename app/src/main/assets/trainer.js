@@ -48,11 +48,12 @@ let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
 let tauntsEnabled = localStorage.getItem('moveTaunts') !== 'off';
 let tauntRequest = 0;
-let tauntFacts = '';
+let lastTaunt = '', shownTaunt = 0, tauntFloor = 0;
+function resetTaunts(){tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';el('move-taunt').textContent='';}
 const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
 function updateEvaluation(){const panel=el('eval-panel');panel.hidden=mode==='local';if(panel.hidden)return;const score=lastEvaluation;el('eval-score').textContent=Number.isFinite(score)?(score>=0?'+':'')+(score/100).toFixed(1):'—';el('eval-fill').style.width=Number.isFinite(score)?(50+50*Math.tanh(score/500))+'%':'50%';}
 function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
-function afterManualEdit(){if(mode==='local')human=game.turn();generation++;worker?.terminate();worker=null;selected=null;pending=null;ready=true;lastEvaluation=null;draw();message('Board updated','Continue playing from this position.');if(mode==='train'||mode==='cpu'){ready=false;worker=new Worker('stockfish.js');worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('isready');}if(data==='readyok')turn();};worker.postMessage('uci');}}
+function afterManualEdit(){resetTaunts();if(mode==='local')human=game.turn();generation++;worker?.terminate();worker=null;selected=null;pending=null;ready=true;lastEvaluation=null;draw();message('Board updated','Continue playing from this position.');if(mode==='train'||mode==='cpu'){ready=false;worker=new Worker('stockfish.js');worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('isready');}if(data==='readyok')turn();};worker.postMessage('uci');}}
 
 const usesMaia = () => mode==='cpu' && bot.engine==='maia';
 const opponent = () => mode==='cpu' ? bot.name : 'Stockfish';
@@ -80,10 +81,8 @@ async function askMaia() {
     return reply;
 }
 function message(title, note='') {
-    tauntRequest++;
     el('status').textContent = title;
     el('note').textContent = note;
-    el('move-taunt').textContent = '';
     el('message-body').scrollTop = 0;
 }
 function aiActive() {
@@ -106,14 +105,14 @@ function updateTauntToggle() {
     button.textContent = labels[tauntState];
     tauntBridge?.enable(active);
     if (!active) {
-        tauntRequest++;
-        el('move-taunt').textContent = '';
+        resetTaunts();
     }
 }
 function requestTaunt(facts) {
     if (!facts || !aiActive()) return;
-    tauntFacts = facts;
-    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts));
+    const history=game.history();
+    const context='Completed plies: '+history.length+'; move number '+(Math.floor(history.length/2)+1)+'; recent moves: '+history.slice(-6).join(' ')+'; position: '+game.fen()+(Number.isFinite(lastEvaluation)?'; engine evaluation '+lastEvaluation+' cp':'');
+    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, context, lastTaunt));
 }
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
@@ -125,9 +124,9 @@ window.localTauntStatus = (state, progress) => {
     updateTauntToggle();
 };
 window.localTauntReply = (request, text) => {
-    if (request !== tauntRequest || !aiActive()) return;
-    const line = taunts.line(text, tauntFacts);
-    if (line) el('move-taunt').textContent = '“' + line + '”';
+    if (request <= tauntFloor || request <= shownTaunt || !aiActive()) return;
+    const line = taunts.line(text);
+    if (line) {shownTaunt=request;lastTaunt=line;el('move-taunt').textContent = '“' + line + '”';}
 };
 function draw() {
     const board = el('board');
@@ -205,8 +204,8 @@ async function turn({playerMove, comment=''} = {}) {
         if(token!==generation) return;
         const opponentMove = game.move(object(reply.move));
         draw();
+        if (mode !== 'local') comment = [comment, taunts.match(mode==='cpu'?playerMove:null, opponentMove)].filter(Boolean).join('; ');
         if(ended()) return;
-        if (mode === 'cpu') comment = taunts.match(playerMove, opponentMove);
     }
     if(mode==='train') {
         message('Checking the position…');
@@ -251,7 +250,7 @@ async function playMove(move) {
 }
 function start(){
     promotionPending=null;el('promotion-modal').hidden=true;
-    generation++; worker?.terminate(); worker=null;
+    resetTaunts(); generation++; worker?.terminate(); worker=null;
     game.reset(); redoStack=[];boardFlipped=false;lastEvaluation=null;ready=false;pending=null;selected=null;
     human=mode==='train' && Math.random()<0.5?'b':'w';
     el('hint').hidden=mode!=='train';
@@ -284,7 +283,7 @@ document.querySelectorAll('[data-promotion]').forEach(button => button.onclick =
     if (move) playMove(move);
 });
 el('promotion-cancel').onclick=()=>{promotionPending=null;el('promotion-modal').hidden=true;draw();};
-el('keep').onclick=()=>{if(ready&&pending){redoStack=[];game.move(pending);turn();}};
+el('keep').onclick=()=>{if(ready&&pending){redoStack=[];const accepted=game.move(pending);turn({comment:'Rival chose to play '+taunts.move(accepted)});}};
 el('hint').onclick=()=>{if(ready){selected=best.move.slice(0,2);message('Look at '+selected,'Try moving this piece to '+best.move.slice(2,4)+'.');draw();}};
 el('fresh').onclick=start;
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
