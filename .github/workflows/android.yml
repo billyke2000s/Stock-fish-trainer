@@ -63,4 +63,4 @@ jobs:
           "$aapt" dump badging Stockfish-Trainer.apk > package.txt
           grep -F "versionName='$version'" package.txt
           grep -F "name='uk.trainer.chess'" package.txt
-          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Automatic local Qwen dialogue reacts to Stockfish move-quality classifications. The model downloads once on supported 64-bit devices and then runs offline. Debug-signed APK."
+          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Automatic local Gemma 3 1B IT dialogue reacts to Stockfish move-quality classifications. The model downloads once on supported 64-bit devices and then runs offline. Debug-signed APK."
