@@ -19,11 +19,10 @@ The redesigned main menu has its own original piano theme, *Quiet Opening*. Choo
 
 Pip, Rosa and Viktor run on [Maia-3](https://github.com/CSSLab/maia3), a neural network trained on real human games that predicts the move a person at a given rating would play. Pip also plays a random move about a third of the time. The ratings shown in the app are rough guides, not measured results. Everything runs on the phone with no internet connection.
 
-### Optional AI taunts
+### Automatic local AI dialogue
 
-Tap **Get AI taunts (484 MB)** in a **Train** or **Player vs CPU** match to download [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) on a 64-bit Android device. After the one-time download, Qwen generates fresh lines offline using the opponent's personality and what happened on the board. In Train, it can react to blunders, missed mates and strong tactical moves. In CPU matches, it reacts to captures, checks, promotions and checkmates. Replies run in the background, so the board is ready even while Qwen is composing one.
+On supported 64-bit Android devices, the app automatically downloads the 484 MB Qwen3-0.6B model on launch, including over mobile data. Once installed, Qwen generates original greetings and move-specific dialogue offline in Train and Player vs CPU. Gameplay continues while the model downloads or generates responses.
 
-Tap **AI taunts on** to switch them off. The app remembers your choice.
 
 ### Your first game
 
@@ -54,7 +53,7 @@ python3 music/opening.py
 gradle assembleDebug
 ```
 
-Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifies the npm assets and fetches the pinned llama.cpp revision. The Qwen weights are downloaded by the app only when the player enables AI taunts.
+Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifies the npm assets and fetches the pinned llama.cpp revision. The Qwen weights are downloaded by the app automatically on launch.
 
 ### Credits
 

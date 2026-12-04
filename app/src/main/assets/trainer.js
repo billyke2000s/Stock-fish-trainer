@@ -46,10 +46,10 @@ let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null
 const tauntBridge = window.AndroidTaunts;
 let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
-let tauntsEnabled = localStorage.getItem('moveTaunts') !== 'off';
+let deferredTaunt = '', aiRetryTimer = null, aiRetries = 0;
 let tauntRequest = 0;
 let lastTaunt = '', shownTaunt = 0, tauntFloor = 0;
-function resetTaunts(){tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';el('move-taunt').textContent='';}
+function resetTaunts(){tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';}
 const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
 function updateEvaluation(){const panel=el('eval-panel');panel.hidden=mode==='local';if(panel.hidden)return;const score=lastEvaluation;el('eval-score').textContent=Number.isFinite(score)?(score>=0?'+':'')+(score/100).toFixed(1):'—';el('eval-fill').style.width=Number.isFinite(score)?(50+50*Math.tanh(score/500))+'%':'50%';}
 function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
@@ -86,30 +86,22 @@ function message(title, note='') {
     el('message-body').scrollTop = 0;
 }
 function aiActive() {
-    return tauntState === 'installed' && tauntsEnabled && mode !== 'local' && el('lobby').hidden;
+    return tauntState === 'installed' && mode !== 'local' && !!mode && el('lobby').hidden;
 }
 function updateTauntToggle() {
-    const button = el('toggle-taunts');
-    const active = aiActive();
-    button.hidden = mode === 'local' || !tauntBridge;
-    button.disabled = tauntState === 'downloading' || tauntState === 'unavailable';
-    button.setAttribute('aria-pressed', String(active));
-    const labels = {
-        missing: 'Get AI taunts (484 MB)',
-        downloading: 'Downloading AI… ' + tauntProgress + '%',
-        'download-error': 'Retry AI download',
-        'load-error': 'Retry AI taunts',
-        installed: active ? 'AI taunts on' : 'AI taunts off',
-        unavailable: 'AI taunts unavailable',
-    };
-    button.textContent = labels[tauntState];
+    const button=el('toggle-taunts');
+    const active=aiActive();
+    button.hidden=!mode || mode==='local' || tauntState==='installed';
+    button.disabled=tauntState!=='download-error' && tauntState!=='load-error';
+    button.removeAttribute('aria-pressed');
+    button.textContent=({missing:'Preparing local AI (484 MB)…',downloading:'Downloading local AI… '+tauntProgress+'%', 'download-error':'AI download failed · retry','load-error':'AI failed to load · retry', unavailable:'Local AI unavailable on this device',installed:''})[tauntState];
     tauntBridge?.enable(active);
-    if (!active) {
-        resetTaunts();
-    }
+    if (tauntState==='missing') tauntBridge?.download();
 }
 function requestTaunt(facts) {
-    if (!facts || !aiActive()) return;
+    if (!facts || !mode || mode==='local') return;
+    if (!aiActive()) {deferredTaunt=facts;return;}
+    deferredTaunt='';
     const history=game.history();
     const context='Completed plies: '+history.length+'; move number '+(Math.floor(history.length/2)+1)+'; recent moves: '+history.slice(-6).join(' ')+'; position: '+game.fen()+(Number.isFinite(lastEvaluation)?'; engine evaluation '+lastEvaluation+' cp':'');
     tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, context, lastTaunt));
@@ -117,11 +109,15 @@ function requestTaunt(facts) {
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
     tauntProgress = progress;
-    if (state === 'installed') {
-        tauntsEnabled = true;
-        localStorage.setItem('moveTaunts', 'on');
-    }
     updateTauntToggle();
+    if(state==='installed') {
+        aiRetries=0;
+        clearTimeout(aiRetryTimer);
+        if(deferredTaunt && aiActive()) requestTaunt(deferredTaunt);
+    } else if(state==='download-error' && aiRetries<3) {
+        clearTimeout(aiRetryTimer);
+        aiRetryTimer=setTimeout(()=>{if(tauntState==='download-error'){aiRetries++;tauntBridge.download();}},5000*Math.pow(2,aiRetries));
+    }
 };
 window.localTauntReply = (request, text) => {
     if (request <= tauntFloor || request <= shownTaunt || !aiActive()) return;
@@ -214,10 +210,9 @@ async function turn({playerMove, comment=''} = {}) {
     if(token!==generation) return;
     ready=true;
     if(mode==='local') message((human==='w'?'White':'Black')+' to move',game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
-    else if(mode==='cpu' && game.history().length<2 && !game.in_check()) message('“'+bot.hello+'”', 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.');
     else message(game.in_check()?'You’re in check':'Your move', 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.');
     draw();
-    requestTaunt(comment);
+    requestTaunt(comment || (!lastTaunt ? 'Opening of a new match. Greet your rival in character, with a fresh playful challenge. You play '+(human==='w'?'Black':'White')+'.' : 'React to the current position.'));
 }
 async function tap(square) {
     if(!ready)return;
@@ -287,19 +282,9 @@ el('keep').onclick=()=>{if(ready&&pending){redoStack=[];const accepted=game.move
 el('hint').onclick=()=>{if(ready){selected=best.move.slice(0,2);message('Look at '+selected,'Try moving this piece to '+best.move.slice(2,4)+'.');draw();}};
 el('fresh').onclick=start;
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
-el('toggle-taunts').onclick = () => {
-    if (tauntState === 'missing' || tauntState === 'download-error') {
-        tauntBridge.download();
-        return;
-    }
-    if (tauntState === 'load-error') {
-        tauntState = 'installed';
-        tauntsEnabled = true;
-    } else {
-        tauntsEnabled = !tauntsEnabled;
-    }
-    localStorage.setItem('moveTaunts', tauntsEnabled ? 'on' : 'off');
-    updateTauntToggle();
+el('toggle-taunts').onclick=()=>{
+    if(tauntState==='download-error'){clearTimeout(aiRetryTimer);aiRetries=0;tauntBridge.download();}
+    if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();requestTaunt(deferredTaunt||'React to the current match position.');}
 };
 el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
 el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};
@@ -320,7 +305,9 @@ function screen(menu) {
     if(menu) picker(false);
     el('match').hidden=menu;
     el('resume').hidden=!mode || game.game_over();
+    if(menu) resetTaunts();
     updateTauntToggle();
+    if(!menu && deferredTaunt && aiActive()) requestTaunt(deferredTaunt);
     document.dispatchEvent(new Event('screenchange'));
     window.scrollTo(0,0);
 }
@@ -364,3 +351,6 @@ BOTS.forEach(b=>{
 el('bots-back').onclick=()=>picker(false);
 el('resume').onclick=()=>screen(false);
 el('menu').onclick=()=>screen(true);
+
+// Begin the one-time model installation on application launch.
+updateTauntToggle();
