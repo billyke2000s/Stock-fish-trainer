@@ -62,3 +62,5 @@ Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifi
 [llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Gemma 3 1B IT ([Gemma terms](https://ai.google.dev/gemma/terms)) using [Bartowski’s Q4_K_M quantization](https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF).
 
 **Offensive mode:** In Opponent dialogue settings, enable optional crude, profanity-heavy generated banter. Off by default; the preference is saved locally.
+
+Local dialogue model selector: six optional community GGUF variants, downloaded individually and checksum-verified against Hugging Face metadata. Downloads of 1 GB or more are rejected. Existing Gemma remains installed; switch to another model before deleting an inactive download.

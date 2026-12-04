@@ -92,11 +92,12 @@ function aiActive() {
 function updateTauntToggle() {
     el('banter-settings').hidden=!mode || mode==='local';
     const button=el('toggle-taunts');
+    refreshModelControls();
     const active=aiActive();
     button.hidden=!mode || mode==='local' || tauntState==='installed';
     button.disabled=tauntState!=='download-error' && tauntState!=='load-error';
     button.removeAttribute('aria-pressed');
-    button.textContent=({missing:'Preparing local AI (806 MB)…',downloading:'Downloading local AI… '+tauntProgress+'%', 'download-error':'AI download failed · retry','load-error':'AI failed to load · retry', unavailable:'Local AI unavailable on this device',installed:''})[tauntState];
+    button.textContent=({missing:'Preparing local AI (under 1 GB)…',downloading:'Downloading local AI… '+tauntProgress+'%', 'download-error':'AI download failed · retry','load-error':'AI failed to load · retry', unavailable:'Local AI unavailable on this device',installed:''})[tauntState];
     tauntBridge?.enable(active);
     if (tauntState==='missing') tauntBridge?.download();
 }
@@ -104,7 +105,7 @@ function requestTaunt(facts) {
     if (!facts || !mode || mode==='local') return;
     if (!aiActive()) {deferredTaunt=facts;return;}
     deferredTaunt='';
-    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, offensiveBanter, lastTaunt));
+    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, offensiveBanter, lastTaunt, (tauntBridge.selectedModel?.()||'standard').startsWith('llama')?'llama':'gemma'));
 }
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
@@ -357,5 +358,17 @@ el('menu').onclick=()=>screen(true);
 function updateBanterSetting(){const button=el('offensive-banter');button.textContent='Offensive mode: '+(offensiveBanter?'On':'Off');button.setAttribute('aria-pressed',String(offensiveBanter));}
 el('offensive-banter').onclick=()=>{offensiveBanter=!offensiveBanter;localStorage.setItem('offensiveBanter',String(offensiveBanter));tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';updateBanterSetting();};
 updateBanterSetting();
+const modelPicker=el('dialogue-model');
+modelPicker.value=tauntBridge?.selectedModel?.()||'standard';
+function refreshModelControls(){
+    const id=el('dialogue-model').value, selected=tauntBridge?.selectedModel?.()||'standard';
+    const busy=tauntState==='downloading', installed=tauntBridge?.installed?.(id)||false;
+    el('use-model').disabled=!tauntBridge?.selectModel||busy||id===selected;
+    el('delete-model').disabled=!tauntBridge?.deleteModel||busy||!installed||id===selected;
+    el('model-info').textContent='Active: '+Array.from(el('dialogue-model').options).find(o=>o.value===selected)?.textContent+' · '+(installed?'Downloaded':'Not downloaded')+(busy?' · Downloading '+tauntProgress+'%':'');
+}
+modelPicker.onchange=refreshModelControls;
+el('use-model').onclick=()=>{if(!tauntBridge?.selectModel)return;resetTaunts();clearTimeout(aiRetryTimer);aiRetries=0;deferredTaunt='greeting';greeted=true;tauntBridge.selectModel(modelPicker.value);};
+el('delete-model').onclick=()=>tauntBridge?.deleteModel?.(modelPicker.value);
 // Begin the one-time model installation on application launch.
 updateTauntToggle();
