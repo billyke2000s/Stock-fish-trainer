@@ -30,7 +30,7 @@ public final class LocalTaunts {
     private final File modelFile;
     private final boolean supported;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(() -> {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+        Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT);
         task.run();
     }, "Chess dialogue"));
 
@@ -152,7 +152,7 @@ public final class LocalTaunts {
     }
 
     @JavascriptInterface public void reply(int request, String prompt) {
-        if (prompt == null || prompt.length() > 1400) return;
+        if (prompt == null || prompt.length() > 2400) return;
         activity.runOnUiThread(() -> {
             if (closed || !active) return;
             pendingRequest = request;
@@ -173,11 +173,10 @@ public final class LocalTaunts {
             activity.runOnUiThread(() -> {
                 generating = false;
                 if (closed || !active) return;
-                if (pendingPrompt == null) {
+                {
                     webView.evaluateJavascript("window.localTauntReply(" + request + "," + JSONObject.quote(text) + ")", null);
-                } else {
-                    generatePending();
                 }
+                generatePending();
             });
         });
     }
