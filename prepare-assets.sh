@@ -31,9 +31,12 @@ echo "f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804  $assets/
 
 # Pin the source used by the Android CPU inference library.
 llama_dir=app/src/main/cpp/llama.cpp
-llama_commit=4762ad7316dcdec20016ab5985fb46a27902204d
+llama_commit=60a76588106d22ccacd6b1a0d15d8545861d0a0d
 if [[ ! -e "$llama_dir/.git" ]]; then
-    git clone --depth 1 --branch b6000 https://github.com/ggml-org/llama.cpp.git "$llama_dir"
+    git clone --depth 1 --branch b6138 https://github.com/ggml-org/llama.cpp.git "$llama_dir"
+elif [[ "$(git -C "$llama_dir" rev-parse HEAD)" == 4762ad7316dcdec20016ab5985fb46a27902204d ]]; then
+    git -C "$llama_dir" fetch --depth 1 origin refs/tags/b6138
+    git -C "$llama_dir" checkout --detach "$llama_commit"
 fi
 if [[ "$(git -C "$llama_dir" rev-parse HEAD)" != "$llama_commit" ]]; then
     echo "Unexpected llama.cpp revision in $llama_dir (expected $llama_commit)" >&2

@@ -21,8 +21,7 @@ Pip, Rosa and Viktor run on [Maia-3](https://github.com/CSSLab/maia3), a neural 
 
 ### Automatic local AI dialogue
 
-On supported 64-bit Android devices, the app automatically downloads the 806 MB Gemma 3 1B IT model on launch, including over mobile data. Once installed, Gemma generates original greetings and move-specific dialogue offline in Train and Player vs CPU. Gameplay continues while the model downloads or generates responses.
-
+On supported 64-bit Android devices, the app automatically downloads Gemma 3 270M IT (253 MB), its sole dialogue model on launch, including over mobile data. Once installed, Gemma generates original greetings and move-specific dialogue offline in Train and Player vs CPU. Gameplay continues while the model downloads or generates responses. Upgrading clears the old dialogue-model downloads from app storage.
 
 ### Your first game
 
@@ -59,8 +58,6 @@ Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifi
 
 [Stockfish.js](https://github.com/niklasf/stockfish.js) powers the opponent and move analysis. [chess.js](https://github.com/jhlywa/chess.js) handles legal moves and game outcomes. [Maia-3](https://github.com/CSSLab/maia3) by the University of Toronto CSSLab (code AGPL-3.0) powers the human-like opponents; the 5M weights come from the [maia3-js](https://www.npmjs.com/package/maia3-js) package (MIT), whose board encoding the app follows. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) runs the model. See [COPYING](COPYING) and [CHESS-LICENSE](CHESS-LICENSE).
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Gemma 3 1B IT ([Gemma terms](https://ai.google.dev/gemma/terms)) using [Bartowski’s Q4_K_M quantization](https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF).
+[llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Gemma 3 270M IT ([Gemma terms](https://ai.google.dev/gemma/terms)) using [Second State’s Q4_K_M quantization](https://huggingface.co/second-state/gemma-3-270m-it-GGUF).
 
 **Offensive mode:** In Opponent dialogue settings, enable optional crude, profanity-heavy generated banter. Off by default; the preference is saved locally.
-
-Local dialogue model selector: six optional community GGUF variants, downloaded individually and checksum-verified against Hugging Face metadata. Downloads of 1 GB or more are rejected. Existing Gemma remains installed; switch to another model before deleting an inactive download.
