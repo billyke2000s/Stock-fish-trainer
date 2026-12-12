@@ -15,6 +15,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -48,8 +49,18 @@ public final class LocalTaunts {
     private volatile boolean downloading;
     private boolean active;
     private boolean generating;
-    private int pendingRequest;
-    private String pendingPrompt;
+    private final ArrayDeque<ReplyRequest> pendingReplies = new ArrayDeque<>();
+
+    private static final class ReplyRequest {
+        final int id;
+        final String prompt;
+
+        ReplyRequest(int id, String prompt) {
+            this.id = id;
+            this.prompt = prompt;
+        }
+    }
+
     private long handle; // Accessed only on worker.
 
     LocalTaunts(Activity activity, WebView webView) {
@@ -147,7 +158,7 @@ public final class LocalTaunts {
             if (active) {
                 worker.execute(this::load);
             } else {
-                pendingPrompt = null;
+                pendingReplies.clear();
                 worker.execute(this::unload);
             }
         });
@@ -172,27 +183,26 @@ public final class LocalTaunts {
         if (prompt == null || prompt.length() > 2400) return;
         activity.runOnUiThread(() -> {
             if (closed || !active) return;
-            pendingRequest = request;
-            pendingPrompt = prompt;
+            pendingReplies.addLast(new ReplyRequest(request, prompt));
             generatePending();
         });
     }
 
+    @JavascriptInterface public void clearReplies() {
+        activity.runOnUiThread(pendingReplies::clear);
+    }
+
     private void generatePending() {
-        if (generating || pendingPrompt == null) return;
-        int request = pendingRequest;
-        String prompt = pendingPrompt;
-        pendingPrompt = null;
+        if (generating || pendingReplies.isEmpty()) return;
+        ReplyRequest request = pendingReplies.removeFirst();
         generating = true;
         worker.execute(() -> {
-            byte[] result = closed || handle == 0 ? null : generate(handle, prompt.getBytes(StandardCharsets.UTF_8));
+            byte[] result = closed || handle == 0 ? null : generate(handle, request.prompt.getBytes(StandardCharsets.UTF_8));
             String text = result == null ? "" : new String(result, StandardCharsets.UTF_8).trim();
             activity.runOnUiThread(() -> {
                 generating = false;
                 if (closed || !active) return;
-                {
-                    webView.evaluateJavascript("window.localTauntReply(" + request + "," + JSONObject.quote(text) + ")", null);
-                }
+                webView.evaluateJavascript("window.localTauntReply(" + request.id + "," + JSONObject.quote(text) + ")", null);
                 generatePending();
             });
         });

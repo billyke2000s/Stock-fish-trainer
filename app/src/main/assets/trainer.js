@@ -46,11 +46,22 @@ let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null
 const tauntBridge = window.AndroidTaunts;
 let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
-let deferredTaunt = '', aiRetryTimer = null, aiRetries = 0;
+let deferredTaunt = null, aiRetryTimer = null, aiRetries = 0;
 let tauntRequest = 0;
 let offensiveBanter = localStorage.getItem('offensiveBanter') === 'true';
-let lastTaunt = '', shownTaunt = 0, tauntFloor = 0, greeted = false;
-function resetTaunts(){greeted=false;tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';}
+let lastTaunt = '', shownTaunt = 0, greeted = false;
+const pendingTaunts = new Map();
+function clearTaunts() {
+    pendingTaunts.clear();
+    tauntBridge?.clearReplies();
+    lastTaunt = '';
+    deferredTaunt = null;
+    el('move-taunt').textContent = '';
+}
+function resetTaunts() {
+    greeted = false;
+    clearTaunts();
+}
 const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
 function updateEvaluation(){const panel=el('eval-panel');panel.hidden=mode==='local';if(panel.hidden)return;const score=lastEvaluation;el('eval-score').textContent=Number.isFinite(score)?(score>=0?'+':'')+(score/100).toFixed(1):'—';el('eval-fill').style.width=Number.isFinite(score)?(50+50*Math.tanh(score/500))+'%':'50%';}
 function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
@@ -109,11 +120,19 @@ function updateTauntToggle() {
     tauntBridge?.enable(active);
     if (tauntState==='missing') tauntBridge?.download();
 }
-function requestTaunt(facts) {
-    if (!facts || !mode || mode==='local') return;
-    if (!aiActive()) {deferredTaunt=facts;return;}
-    deferredTaunt='';
-    tauntBridge.reply(++tauntRequest, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', facts, offensiveBanter, lastTaunt));
+function requestTaunt(event, move='') {
+    if (!mode || mode==='local') return;
+    if (!aiActive()) {
+        deferredTaunt = {event, move};
+        return;
+    }
+    deferredTaunt = null;
+    const request = ++tauntRequest;
+    pendingTaunts.set(request, {event, move});
+    tauntBridge.reply(request, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', event, offensiveBanter, lastTaunt, move));
+}
+function resumeTaunts() {
+    if (deferredTaunt && aiActive()) requestTaunt(deferredTaunt.event, deferredTaunt.move);
 }
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
@@ -122,16 +141,20 @@ window.localTauntStatus = (state, progress) => {
     if(state==='installed') {
         aiRetries=0;
         clearTimeout(aiRetryTimer);
-        if(deferredTaunt && aiActive()) requestTaunt(deferredTaunt);
+        resumeTaunts();
     } else if(state==='download-error' && aiRetries<3) {
         clearTimeout(aiRetryTimer);
         aiRetryTimer=setTimeout(()=>{if(tauntState==='download-error'){aiRetries++;tauntBridge.download();}},5000*Math.pow(2,aiRetries));
     }
 };
 window.localTauntReply = (request, text) => {
-    if (request <= tauntFloor || request <= shownTaunt || !aiActive()) return;
-    const line = taunts.line(text,lastTaunt);
-    if (line) {shownTaunt=request;lastTaunt=line;el('move-taunt').textContent = '“' + line + '”';}
+    const facts = pendingTaunts.get(request);
+    pendingTaunts.delete(request);
+    if (!facts || request <= shownTaunt || !aiActive()) return;
+    const line = taunts.line(text, lastTaunt) || taunts.fallback(facts.event, facts.move);
+    shownTaunt = request;
+    lastTaunt = line;
+    el('move-taunt').textContent = '“' + line + '”';
 };
 function draw() {
     const board = el('board');
@@ -196,7 +219,7 @@ function ended() {
     requestTaunt(game.in_checkmate()?(botWon?'win':'loss'):'draw');
     return true;
 }
-async function turn({playerMove, comment=''} = {}) {
+async function turn({move, comment} = {}) {
     const token=generation;
     ready=false; selected=null; pending=null; draw();
     if(ended()) return;
@@ -220,7 +243,7 @@ async function turn({playerMove, comment=''} = {}) {
     if(mode==='local') message((human==='w'?'White':'Black')+' to move',game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
     else message(game.in_check()?'You’re in check':'Your move', 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.');
     draw();
-    if(comment){greeted=true;requestTaunt(comment);}else if(!greeted){greeted=true;requestTaunt('greeting');}
+    if(comment){greeted=true;requestTaunt(comment, move.san);}else if(!greeted){greeted=true;requestTaunt('greeting');}
 }
 async function tap(square) {
     if(!ready)return;
@@ -231,7 +254,7 @@ async function tap(square) {
     if (options[0]) await playMove(options[0]);
 }
 async function playMove(move) {
-    if(mode==='local'){redoStack=[];turn({playerMove:game.move(move)});return;}
+    if(mode==='local'){redoStack=[];game.move(move);turn();return;}
     if(mode==='cpu'){
         const token=generation;
         ready=false;selected=null;draw();
@@ -240,10 +263,10 @@ async function playMove(move) {
         if(token!==generation)return;
         const played=uci(move)===preferred.move?preferred:await search(uci(move));
         if(token!==generation)return;
-        const facts=taunts.train(move,preferred,played);
+        const facts=taunts.classify(preferred,played);
         redoStack=[];
         const actual=game.move(move);
-        turn({playerMove:actual,comment:facts});
+        turn({move:actual,comment:facts});
         return;
     }
     selected=null; pending=null;ready=false;draw();
@@ -251,15 +274,16 @@ async function playMove(move) {
     message('Checking your move…');
     const result=uci(move)===best.move?best:await search(uci(move));
     if(token!==generation)return;
-    const comment = taunts.train(move, best, result);
+    const comment = taunts.classify(best, result);
     if(best.score-result.score>=100){
         pending=move; ready=true;
         message('Try another move',move.san+' gives up about '+(Math.abs(best.score)>20000||Math.abs(result.score)>20000?'a forced mate sequence.':((best.score-result.score)/100).toFixed(1)+' pawns of evaluation.')+' '+describeMove(move)+' Try again or play it to see the reply.');
         draw();
-        requestTaunt(comment);
+        greeted = true;
+        requestTaunt(comment, move.san);
         return;
     }
-    redoStack=[];game.move(move);turn({comment});
+    redoStack=[];turn({move:game.move(move),comment});
 }
 function start(){
     promotionPending=null;el('promotion-modal').hidden=true;
@@ -295,7 +319,7 @@ el('fresh').onclick=start;
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
 el('toggle-taunts').onclick=()=>{
     if(tauntState==='download-error'){clearTimeout(aiRetryTimer);aiRetries=0;tauntBridge.download();}
-    if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();requestTaunt(deferredTaunt||'greeting');}
+    if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();if(deferredTaunt) resumeTaunts(); else requestTaunt('greeting');}
 };
 el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
 el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};
@@ -318,7 +342,7 @@ function screen(menu) {
     el('resume').hidden=!mode || game.game_over();
     if(menu) resetTaunts();
     updateTauntToggle();
-    if(!menu && deferredTaunt && aiActive()) requestTaunt(deferredTaunt);
+    if(!menu) resumeTaunts();
     document.dispatchEvent(new Event('screenchange'));
     window.scrollTo(0,0);
 }
@@ -364,7 +388,7 @@ el('resume').onclick=()=>screen(false);
 el('menu').onclick=()=>screen(true);
 
 function updateBanterSetting(){const button=el('offensive-banter');button.textContent='Offensive mode: '+(offensiveBanter?'On':'Off');button.setAttribute('aria-pressed',String(offensiveBanter));}
-el('offensive-banter').onclick=()=>{offensiveBanter=!offensiveBanter;localStorage.setItem('offensiveBanter',String(offensiveBanter));tauntFloor=++tauntRequest;shownTaunt=tauntFloor;lastTaunt='';deferredTaunt='';el('move-taunt').textContent='';updateBanterSetting();};
+el('offensive-banter').onclick=()=>{offensiveBanter=!offensiveBanter;localStorage.setItem('offensiveBanter',String(offensiveBanter));clearTaunts();updateBanterSetting();};
 updateBanterSetting();
 // Begin the one-time model installation on application launch.
 updateTauntToggle();
