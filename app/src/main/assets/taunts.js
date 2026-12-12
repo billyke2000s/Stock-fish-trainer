@@ -19,14 +19,62 @@ const taunts = (() => {
   loss: 'Grudgingly congratulate me on beating you at chess.',
   draw: 'React to our chess game ending in a draw.'
  };
+ const strongLanguage = /\b(?:fuck(?:s|ed|ing|er|ers|wit|wits)?|(?:bull|horse|dog)?shit(?:s|ty|show|head)?|cunts?|twats?|wankers?|dickheads?|pricks?|bollocks)\b/i;
+ const offensiveLines = {
+  greeting: [
+   'Right, move a fucking piece before the pawns start charging rent.',
+   'Your move, you magnificent dickhead. Try to keep the king out of the bin.',
+   'Go on then, show me what kind of shitshow you brought to the board.'
+  ],
+  'big blunder': [
+   'What the actual fuck was that? Your king just filed for divorce.',
+   'That was so fucking shit the undo button’s pretending it never met you.',
+   'You absolute dickhead, even my spare pawns are laughing.'
+  ],
+  blunder: [
+   'You just gifted me the position, you absolute fucking muppet.',
+   'That was a load of bollocks. Try looking at both halves of the board next time.',
+   'You played that like a wanker trying to pay for a pint with a bishop.'
+  ],
+  'good move': [
+   'Fuck me, that was actually clever. What the hell have you been doing until now?',
+   'You jammy cunt, that was genuinely a good move.',
+   'Bollocks. I’d call it luck, but even I know you saw that one.'
+  ],
+  move: [
+   'A perfectly normal move. Even your fuck-ups have a lunch break, apparently.',
+   'Bollocks, you’ve made a normal move. Now I have to play actual chess.',
+   'Well, you didn’t shit the bed. Do you want a fucking medal?'
+  ],
+  win: [
+   'Checkmate, you daft prick. Your king’s been a fucking passenger since move six.',
+   'Good game, you magnificent wanker. That king of yours was ornamental.',
+   'Checkmate. Fuck me, I’ve had tougher games against the terms and conditions.'
+  ],
+  loss: [
+   'You jammy little shit. That was a proper checkmate.',
+   'Well, fuck. You’ve made my entire back rank look like a row of dickheads.',
+   'Bollocks. Fine, you played that better than me. Enjoy it, you smug prick.'
+  ],
+  draw: [
+   'A fucking draw. We spent all that time to find out we’re both dickheads.',
+   'Well, shit. Two kings left and neither of them knows what the fuck just happened.',
+   'A draw. All that smug bollocks and neither of us could finish the job.'
+  ]
+ };
  function prompt(id,event,offensive=false,previous='',move='') {
   const instruction='You are my chess opponent, '+(voices[id]||'a witty rival')+'. '
    +(move?'I just played '+move+'. ':'')+tasks[event]+' Say one short line directly to me. '
-   +(offensive?'Use crude pub-style trash talk about the move. Keep it non-threatening.':'Keep it clean and playful.')
+   +(offensive?'Use filthy British pub banter about the chess. Swear bluntly with words like fuck, shit, or cunt. Make it a sharp, crude joke about my play and keep it non-threatening.':'Keep it clean and playful.')
    +(previous?' Your last line was "'+previous+'". Say something different.':'');
   return '<bos><start_of_turn>user\n'+instruction+'<end_of_turn>\n<start_of_turn>model\n';
  }
- function fallback(event,move) {
+ function fallback(event,move,offensive=false,previous='') {
+  if (offensive) {
+   const prefix = move ? move+'? ' : '';
+   const choices = offensiveLines[event].map(reply=>prefix+reply).filter(reply=>reply!==previous);
+   return choices[Math.floor(Math.random()*choices.length)];
+  }
   switch (event) {
    case 'big blunder': return move+'? Even my pawns saw that coming.';
    case 'blunder': return move+'? You’re making my job easy.';
@@ -38,9 +86,10 @@ const taunts = (() => {
    default: return 'Your move. Give me something to worry about.';
   }
  }
- function line(text,previous='') {
-  const value=text.split(/\r?\n/).map(s=>s.replace(/^[“"\s]+|[”"\s]+$/g,'').trim()).find(s=>s&&s.length<=240&&!/[<>]/.test(s))||'';
-  return value.toLowerCase()===previous.toLowerCase()?'':value;
+ function line(text,previous='',offensive=false) {
+  const value=text.split(/\r?\n/).map(s=>s.replace(/^[“"\s]+|[”"\s]+$/g,'').trim()).find(s=>s&&s.length<=240&&!/[<>]/.test(s)
+   && s.toLowerCase()!==previous.toLowerCase() && strongLanguage.test(s)===offensive)||'';
+  return value;
  }
  return {classify,prompt,line,fallback};
 })();

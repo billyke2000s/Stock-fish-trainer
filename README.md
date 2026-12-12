@@ -60,4 +60,4 @@ Find the APK under `app/build/outputs/apk/debug/`. The preparation script verifi
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Gemma 3 270M IT ([Gemma terms](https://ai.google.dev/gemma/terms)) using [Second State’s Q4_K_M quantization](https://huggingface.co/second-state/gemma-3-270m-it-GGUF).
 
-**Offensive mode:** In Opponent dialogue settings, enable optional crude, profanity-heavy generated banter. Off by default; the preference is saved locally.
+**Offensive mode:** In Opponent dialogue settings, enable filthy pub-style chess banter. If Gemma gives a tame reply, the app picks a stronger line for that move or result. The setting is off by default and saved locally.

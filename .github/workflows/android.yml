@@ -63,4 +63,4 @@ jobs:
           "$aapt" dump badging Stockfish-Trainer.apk > package.txt
           grep -F "versionName='$version'" package.txt
           grep -F "name='uk.trainer.chess'" package.txt
-          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Centres the Chess Studio label, opponent title, and difficulty on the match screen. Includes per-move offline Gemma 3 270M dialogue. Debug-signed APK."
+          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Offensive Mode now uses much stronger chess banter, with move-specific lines when Gemma gives a tame reply. Offensive Mode is off by default. Debug-signed APK."

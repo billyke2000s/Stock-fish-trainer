@@ -151,7 +151,8 @@ window.localTauntReply = (request, text) => {
     const facts = pendingTaunts.get(request);
     pendingTaunts.delete(request);
     if (!facts || request <= shownTaunt || !aiActive()) return;
-    const line = taunts.line(text, lastTaunt) || taunts.fallback(facts.event, facts.move);
+    const line = taunts.line(text, lastTaunt, offensiveBanter)
+        || taunts.fallback(facts.event, facts.move, offensiveBanter, lastTaunt);
     shownTaunt = request;
     lastTaunt = line;
     el('move-taunt').textContent = '“' + line + '”';
