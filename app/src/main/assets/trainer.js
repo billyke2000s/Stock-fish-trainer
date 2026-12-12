@@ -48,6 +48,7 @@ let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
 let deferredTaunt = null, aiRetryTimer = null, aiRetries = 0;
 let tauntRequest = 0;
+let gameResult = null;
 let offensiveBanter = localStorage.getItem('offensiveBanter') === 'true';
 let lastTaunt = '', shownTaunt = 0, greeted = false;
 const pendingTaunts = new Map();
@@ -84,6 +85,7 @@ function setEvaluation(result, side=game.turn()) {
 }
 function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
 function afterManualEdit() {
+    dismissResult();
     resetTaunts();
     generation++;
     worker?.terminate();
@@ -178,16 +180,28 @@ window.localTauntStatus = (state, progress) => {
     tauntState = state;
     tauntProgress = progress;
     updateTauntToggle();
+    if (gameResult && ['download-error','load-error','unavailable'].includes(state)) {
+        el('result-voice').hidden = true;
+    }
     if(state==='installed') {
         aiRetries=0;
         clearTimeout(aiRetryTimer);
         resumeTaunts();
+        requestResultTaunt();
     } else if(state==='download-error' && aiRetries<3) {
         clearTimeout(aiRetryTimer);
         aiRetryTimer=setTimeout(()=>{if(tauntState==='download-error'){aiRetries++;tauntBridge.download();}},5000*Math.pow(2,aiRetries));
     }
 };
 window.localTauntReply = (request, text) => {
+    if (request === gameResult?.request) {
+        if (!aiActive()) return;
+        const reply = text.trim() && taunts.resultLine(gameResult.prefix+text.trim(), gameResult.event, offensiveBanter);
+        if (reply) el('result-quote').textContent = '“'+reply+'”';
+        else if (!gameResult.attempt) requestResultTaunt(1);
+        else el('result-voice').hidden = true;
+        return;
+    }
     const facts = pendingTaunts.get(request);
     pendingTaunts.delete(request);
     if (!facts || request <= shownTaunt || !aiActive()) return;
@@ -259,6 +273,35 @@ function showPositionTaunt(event, move='') {
     lastTaunt = taunts.fallback(event, move, offensiveBanter);
     el('move-taunt').textContent = '“'+lastTaunt+'”';
 }
+function dismissResult() {
+    if (el('game-result').open) el('game-result').close();
+    gameResult = null;
+}
+function requestResultTaunt(attempt=0) {
+    if (!gameResult?.event || !el('game-result').open || !aiActive()) return;
+    if (gameResult.request && !attempt) return;
+    gameResult.attempt = attempt;
+    gameResult.prefix = attempt && offensiveBanter ? 'Fuck, ' : '';
+    gameResult.request = ++tauntRequest;
+    el('result-voice').hidden = false;
+    el('result-quote').textContent = 'Writing a closing line…';
+    const speaker = mode==='cpu' ? bot.id : 'stockfish';
+    tauntBridge.reply(gameResult.request, taunts.resultPrompt(speaker, gameResult.event, offensiveBanter, gameResult.closingMove, attempt, gameResult.prefix));
+}
+function openGameResult(title, detail, event) {
+    if (!el('lobby').hidden || el('game-result').open) return;
+    const moves = game.history();
+    gameResult = {event:mode==='local' ? null : event, closingMove:moves[moves.length-1] || '', request:0, attempt:0};
+    el('result-emblem').textContent = event==='draw' ? '½' : '♚';
+    el('result-title').textContent = title;
+    el('result-detail').textContent = detail;
+    el('result-detail').hidden = !detail;
+    el('result-speaker').textContent = mode==='local' ? '' : opponent();
+    el('result-voice').hidden = true;
+    el('result-quote').textContent = '';
+    el('game-result').showModal();
+    requestResultTaunt();
+}
 function ended() {
     if (!game.game_over()) return false;
     ready = false;
@@ -266,19 +309,22 @@ function ended() {
     el('promotion-modal').hidden = true;
     const checkmate = game.in_checkmate();
     const botWon = checkmate && game.turn()===human;
+    let title, detail = '';
     if (checkmate) {
         setEvaluation({score:-mateValue, mate:0});
         const winner = mode==='local' ? (game.turn()==='w'?'Black':'White') : botWon ? opponent() : 'You';
-        message(winner+(winner==='You' ? ' win by checkmate' : ' wins by checkmate'), 'Game over. Tap New game to play again.');
+        title = winner+(winner==='You' ? ' win by checkmate' : ' wins by checkmate');
     } else {
         setEvaluation({score:0});
-        const reason = game.in_stalemate() ? 'Stalemate.' :
+        title = 'Draw';
+        detail = game.in_stalemate() ? 'Stalemate.' :
             game.in_threefold_repetition() ? 'The position repeated three times.' :
             game.insufficient_material() ? 'Insufficient material.' : 'Fifty moves without a pawn move or capture.';
-        message('Draw', reason+' Tap New game to play again.');
     }
-    showPositionTaunt(checkmate ? (botWon?'win':'loss') : 'draw');
+    message(title, detail || 'Game over.');
+    clearTaunts();
     draw();
+    openGameResult(title, detail, checkmate ? (botWon?'win':'loss') : 'draw');
     return true;
 }
 async function turn({move, comment} = {}) {
@@ -381,6 +427,7 @@ async function playMove(move) {
     turn({move:game.move(move),comment});
 }
 function start(){
+    dismissResult();
     promotionPending=null;el('promotion-modal').hidden=true;
     resetTaunts(); generation++; worker?.terminate(); worker=null;
     game.reset(); redoStack=[];boardFlipped=false;lastEvaluation=null;ready=false;pending=null;selected=null;
@@ -411,6 +458,12 @@ el('promotion-cancel').onclick=()=>{promotionPending=null;el('promotion-modal').
 el('keep').onclick=()=>{if(ready&&pending){redoStack=[];game.move(pending);turn();}};
 el('hint').onclick=()=>{if(ready){selected=best.move.slice(0,2);message('Look at '+selected,'Try moving this piece to '+best.move.slice(2,4)+'.');draw();}};
 el('fresh').onclick=start;
+el('rematch-yes').onclick=start;
+el('rematch-no').onclick=dismissResult;
+el('game-result').addEventListener('cancel', event => {
+    event.preventDefault();
+    dismissResult();
+});
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
 el('toggle-taunts').onclick=()=>{
     if(tauntState==='download-error'){clearTimeout(aiRetryTimer);aiRetries=0;tauntBridge.download();}
@@ -432,7 +485,7 @@ function showOpponent() {
 }
 function screen(menu) {
     el('lobby').hidden=!menu;
-    if(menu) picker(false);
+    if(menu) {dismissResult();picker(false);}
     el('match').hidden=menu;
     el('resume').hidden=!mode || game.game_over();
     if(menu) resetTaunts();

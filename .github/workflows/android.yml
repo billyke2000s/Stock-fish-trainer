@@ -63,4 +63,4 @@ jobs:
           "$aapt" dump badging Stockfish-Trainer.apk > package.txt
           grep -F "versionName='$version'" package.txt
           grep -F "name='uk.trainer.chess'" package.txt
-          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Shows the only legal move, reports forced mate as mate instead of a pawn score, and locks play at checkmate or draw. Forced moves and finished games no longer show misleading move praise. Debug-signed APK."
+          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "New game-over dialog with the result, a closing Gemma line in solo modes, and a Yes or No rematch choice. No leaves the final board available for review. Debug-signed APK."

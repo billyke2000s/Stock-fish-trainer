@@ -74,6 +74,30 @@ const taunts = (() => {
    +(previous?' Your last line was "'+previous+'". Say something different.':'');
   return '<bos><start_of_turn>user\n'+instruction+'<end_of_turn>\n<start_of_turn>model\n';
  }
+ function resultPrompt(id,event,offensive,closingMove,attempt,prefix='') {
+  const outcome = {
+   win: 'You just checkmated me and won. I lost.',
+   loss: 'I just checkmated you and won. You lost.',
+   draw: 'Our chess game ended in a draw. Neither of us won.'
+  }[event];
+  const setup = 'You are my chess opponent, '+(voices[id]||'a witty rival')+'. '+outcome
+   +(closingMove ? ' The last move was '+closingMove+'.' : '');
+  const request = attempt ? 'Give me a short sarcastic one-liner about that result.' :
+   'Roast me about that finished game in one short line spoken directly to me.';
+  const tone = offensive ? 'Use a blunt swear word and a crude chess insult.' :
+   'Use witty chess banter without swearing.';
+  return '<bos><start_of_turn>user\n'+setup+' '+request+' '+tone
+   +' The game is over. Just say the joke.<end_of_turn>\n<start_of_turn>model\n'+prefix;
+ }
+ function resultLine(text,event,offensive) {
+  const value = line(text, '', offensive);
+  if (/^(?:i[’']m sorry|i apologize|sure[,!.]|here[’']s (?:a|my)|as an ai)\b/i.test(value)) return '';
+  if (/\b(?:your move|my move|make your move|tap a piece|keep playing|help you win|try another move|play again)\b/i.test(value)) return '';
+  if (event==='win' && /\b(?:you won|you win|you beat me|i lost|you checkmated me)\b/i.test(value)) return '';
+  if (event==='loss' && /\b(?:i won|i win|i beat you|you lost|i checkmated you)\b/i.test(value)) return '';
+  if (event==='draw' && /\b(?:you won|you lost|i won|i lost|i win|you win)\b/i.test(value)) return '';
+  return value;
+ }
  function fallback(event,move,offensive=false,previous='') {
   if (offensive) {
    const prefix = move ? move+'? ' : '';
@@ -98,5 +122,5 @@ const taunts = (() => {
    && s.toLowerCase()!==previous.toLowerCase() && strongLanguage.test(s)===offensive)||'';
   return value;
  }
- return {classify,prompt,line,fallback};
+ return {classify,prompt,line,fallback,resultPrompt,resultLine};
 })();
