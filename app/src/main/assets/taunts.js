@@ -74,28 +74,44 @@ const taunts = (() => {
    +(previous?' Your last line was "'+previous+'". Say something different.':'');
   return '<bos><start_of_turn>user\n'+instruction+'<end_of_turn>\n<start_of_turn>model\n';
  }
- function resultPrompt(id,event,offensive,closingMove,attempt,prefix='') {
-  const outcome = {
-   win: 'You just checkmated me and won. I lost.',
-   loss: 'I just checkmated you and won. You lost.',
-   draw: 'Our chess game ended in a draw. Neither of us won.'
+ function resultPrefix(event,offensive,attempt) {
+  if (!attempt) return '';
+  return {
+   win: offensive ? 'Your king was fucking ' : 'Your king was ',
+   loss: offensive ? 'Even my fucking king ' : 'Even my king ',
+   draw: offensive ? 'That fucking draw ' : 'That draw '
   }[event];
-  const setup = 'You are my chess opponent, '+(voices[id]||'a witty rival')+'. '+outcome
-   +(closingMove ? ' The last move was '+closingMove+'.' : '');
-  const request = attempt ? 'Give me a short sarcastic one-liner about that result.' :
-   'Roast me about that finished game in one short line spoken directly to me.';
-  const tone = offensive ? 'Use a blunt swear word and a crude chess insult.' :
-   'Use witty chess banter without swearing.';
-  return '<bos><start_of_turn>user\n'+setup+' '+request+' '+tone
-   +' The game is over. Just say the joke.<end_of_turn>\n<start_of_turn>model\n'+prefix;
  }
- function resultLine(text,event,offensive) {
-  const value = line(text, '', offensive);
-  if (/^(?:i[’']m sorry|i apologize|sure[,!.]|here[’']s (?:a|my)|as an ai)\b/i.test(value)) return '';
-  if (/\b(?:your move|my move|make your move|tap a piece|keep playing|help you win|try another move|play again)\b/i.test(value)) return '';
-  if (event==='win' && /\b(?:you won|you win|you beat me|i lost|you checkmated me)\b/i.test(value)) return '';
-  if (event==='loss' && /\b(?:i won|i win|i beat you|you lost|i checkmated you)\b/i.test(value)) return '';
-  if (event==='draw' && /\b(?:you won|you lost|i won|i lost|i win|you win)\b/i.test(value)) return '';
+ function resultPrompt(id,event,offensive,closingMove,attempt,prefix) {
+  const outcome = {
+   win: 'I won our chess game by checkmate.',
+   loss: 'I lost our chess game by checkmate.',
+   draw: 'Our chess game ended in a draw.'
+  }[event];
+  let instruction;
+  if (attempt) {
+   instruction = 'I am a sarcastic chess player. '+outcome
+    +(attempt === 1 ? ' Complete this sentence with a funny insult.' :
+      ' Keep the chess joke short and finish this sentence: '+prefix.trim());
+  } else {
+   const voice = voices[id]||'a witty rival';
+   const position = closingMove ? ' The final move was '+closingMove+'.' : '';
+   const tone = offensive ? ' Use a blunt swear word.' : ' Keep it clean.';
+   instruction = 'You are '+voice+' talking to your opponent after a chess game. '+outcome
+    +position+' Give one short chess roast.'+tone+' Say only the roast.';
+  }
+  return '<bos><start_of_turn>user\n'+instruction+'<end_of_turn>\n<start_of_turn>model\n'+prefix.trimEnd();
+ }
+ function resultLine(text,event,offensive,prefix) {
+  const generated = text.trim().replace(/^[“"\s]+|[”"\s]+$/g,'').replace(/\*{1,2}/g,'');
+  if (!/^[\p{L}]/u.test(generated) || !/\p{L}{2}/u.test(generated)) return '';
+  if (/^(?:(?:okay|alright|ah|well|so)[.!,:\s]+){0,3}(?:i[’']m sorry|i apologize|sure[,!.]|here[’']s|as an ai|a playful quip|let[’']s hear)/i.test(generated)) return '';
+  const value = line(prefix+generated, '', offensive);
+  if (value.length < 15 || value.length > 180) return '';
+  if (/\b(?:your move|my move|make your move|tap a piece|keep playing|help you win|try another move|play again|ready for a bit|willing to play)\b/i.test(value)) return '';
+  if (event==='win' && /\b(?:you won(?![’']t)|you win|you beat me|i lost|you checkmated me)\b/i.test(value)) return '';
+  if (event==='loss' && /\b(?:i won(?![’']t)|i win|i beat you|you lost|i checkmated you)\b/i.test(value)) return '';
+  if (event==='draw' && /\b(?:you won(?![’']t)|you lost|i won(?![’']t)|i lost|i win|you win)\b/i.test(value)) return '';
   return value;
  }
  function fallback(event,move,offensive=false,previous='') {
@@ -122,5 +138,5 @@ const taunts = (() => {
    && s.toLowerCase()!==previous.toLowerCase() && strongLanguage.test(s)===offensive)||'';
   return value;
  }
- return {classify,prompt,line,fallback,resultPrompt,resultLine};
+ return {classify,prompt,line,fallback,resultPrefix,resultPrompt,resultLine};
 })();

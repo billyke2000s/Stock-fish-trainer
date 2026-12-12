@@ -196,9 +196,9 @@ window.localTauntStatus = (state, progress) => {
 window.localTauntReply = (request, text) => {
     if (request === gameResult?.request) {
         if (!aiActive()) return;
-        const reply = text.trim() && taunts.resultLine(gameResult.prefix+text.trim(), gameResult.event, offensiveBanter);
+        const reply = taunts.resultLine(text, gameResult.event, offensiveBanter, gameResult.prefix);
         if (reply) el('result-quote').textContent = '“'+reply+'”';
-        else if (!gameResult.attempt) requestResultTaunt(1);
+        else if (gameResult.attempt < 2) requestResultTaunt(gameResult.attempt+1);
         else el('result-voice').hidden = true;
         return;
     }
@@ -281,7 +281,7 @@ function requestResultTaunt(attempt=0) {
     if (!gameResult?.event || !el('game-result').open || !aiActive()) return;
     if (gameResult.request && !attempt) return;
     gameResult.attempt = attempt;
-    gameResult.prefix = attempt && offensiveBanter ? 'Fuck, ' : '';
+    gameResult.prefix = taunts.resultPrefix(gameResult.event, offensiveBanter, attempt);
     gameResult.request = ++tauntRequest;
     el('result-voice').hidden = false;
     el('result-quote').textContent = 'Writing a closing line…';
