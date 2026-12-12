@@ -63,9 +63,49 @@ function resetTaunts() {
     clearTaunts();
 }
 const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
-function updateEvaluation(){const panel=el('eval-panel');panel.hidden=mode==='local';if(panel.hidden)return;const score=lastEvaluation;el('eval-score').textContent=Number.isFinite(score)?(score>=0?'+':'')+(score/100).toFixed(1):'—';el('eval-fill').style.width=Number.isFinite(score)?(50+50*Math.tanh(score/500))+'%':'50%';}
+const mateValue = 30000;
+function updateEvaluation() {
+    const panel = el('eval-panel');
+    panel.hidden = mode==='local';
+    if (panel.hidden) return;
+    const {score, mate} = lastEvaluation || {};
+    const known = Number.isFinite(score);
+    const sign = score >= 0 ? '+' : '−';
+    el('eval-score').textContent = !known ? '—' : Number.isFinite(mate)
+        ? sign+'M'+Math.abs(mate)
+        : (score>=0?'+':'')+(score/100).toFixed(1);
+    el('eval-fill').style.width = known ? (50+50*Math.tanh(score/500))+'%' : '50%';
+}
+function setEvaluation(result, side=game.turn()) {
+    const sign = side==='w' ? 1 : -1;
+    lastEvaluation = Number.isFinite(result.score)
+        ? {score:sign*result.score, mate:Number.isFinite(result.mate) ? sign*result.mate : null}
+        : null;
+}
 function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
-function afterManualEdit(){resetTaunts();if(mode==='local')human=game.turn();generation++;worker?.terminate();worker=null;selected=null;pending=null;ready=true;lastEvaluation=null;draw();message('Board updated','Continue playing from this position.');if(mode==='train'||mode==='cpu'){ready=false;worker=new Worker('stockfish.js');worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('isready');}if(data==='readyok')turn();};worker.postMessage('uci');}}
+function afterManualEdit() {
+    resetTaunts();
+    generation++;
+    worker?.terminate();
+    worker = null;
+    selected = pending = promotionPending = null;
+    el('promotion-modal').hidden = true;
+    ready = false;
+    lastEvaluation = null;
+    if (ended()) return;
+    if (mode==='local') {
+        turn();
+        return;
+    }
+    draw();
+    message('Board updated', 'Checking the position…');
+    worker = new Worker('stockfish.js');
+    worker.onmessage = ({data}) => {
+        if (data==='uciok') worker.postMessage('isready');
+        if (data==='readyok') turn();
+    };
+    worker.postMessage('uci');
+}
 
 const usesMaia = () => mode==='cpu' && bot.engine==='maia';
 const opponent = () => mode==='cpu' ? bot.name : 'Stockfish';
@@ -197,54 +237,107 @@ function draw() {
 function uci(m) { return m.from+m.to+(m.promotion||''); }
 function object(move) {return {from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]};}
 function search(limit='') {
-    const engine=worker;
-    return new Promise(resolve=>{
-        let score;
-        engine.onmessage=({data})=>{
-            const match=String(data).match(/ score (cp|mate) (-?\d+)/);
-            if(match) score=match[1]==='cp'?Number(match[2]):Math.sign(Number(match[2]))*(30000-Math.abs(Number(match[2])));
-            if(String(data).startsWith('bestmove ')){lastEvaluation=game.turn()==='w'?score:-score;updateEvaluation();resolve({move:data.split(' ')[1],score});}
+    const engine = worker;
+    return new Promise(resolve => {
+        let score, mate = null;
+        engine.onmessage = ({data}) => {
+            const match = String(data).match(/ score (cp|mate) (-?\d+)/);
+            if (match) {
+                const value = Number(match[2]);
+                mate = match[1]==='mate' ? value : null;
+                score = mate===null ? value : (mate>0 ? 1 : -1)*(mateValue-Math.abs(mate));
+            }
+            if (String(data).startsWith('bestmove ')) resolve({move:data.split(' ')[1], score, mate});
         };
         engine.postMessage('position startpos moves '+game.history({verbose:true}).map(uci).join(' '));
         engine.postMessage('go depth 8'+(limit?' searchmoves '+limit:''));
     });
 }
+function showPositionTaunt(event, move='') {
+    clearTaunts();
+    if (mode==='local' || !aiActive()) return;
+    lastTaunt = taunts.fallback(event, move, offensiveBanter);
+    el('move-taunt').textContent = '“'+lastTaunt+'”';
+}
 function ended() {
     if (!game.game_over()) return false;
-    ready=false;
-    const botWon = game.in_checkmate() && game.turn()===human;
-    message(game.in_checkmate()?(mode==='local'?(game.turn()==='w'?'Black wins by checkmate':'White wins by checkmate'):botWon?opponent()+' wins by checkmate':'You won by checkmate'):'Draw',
-        mode==='cpu' && game.in_checkmate() ? 'Tap New game to play again.' :
-        game.in_threefold_repetition()?'The position repeated three times.':game.in_stalemate()?'Stalemate.':game.insufficient_material()?'Insufficient material.':'Start a new game to train again.');
+    ready = false;
+    selected = pending = promotionPending = null;
+    el('promotion-modal').hidden = true;
+    const checkmate = game.in_checkmate();
+    const botWon = checkmate && game.turn()===human;
+    if (checkmate) {
+        setEvaluation({score:-mateValue, mate:0});
+        const winner = mode==='local' ? (game.turn()==='w'?'Black':'White') : botWon ? opponent() : 'You';
+        message(winner+(winner==='You' ? ' win by checkmate' : ' wins by checkmate'), 'Game over. Tap New game to play again.');
+    } else {
+        setEvaluation({score:0});
+        const reason = game.in_stalemate() ? 'Stalemate.' :
+            game.in_threefold_repetition() ? 'The position repeated three times.' :
+            game.insufficient_material() ? 'Insufficient material.' : 'Fifty moves without a pawn move or capture.';
+        message('Draw', reason+' Tap New game to play again.');
+    }
+    showPositionTaunt(checkmate ? (botWon?'win':'loss') : 'draw');
     draw();
-    requestTaunt(game.in_checkmate()?(botWon?'win':'loss'):'draw');
     return true;
 }
 async function turn({move, comment} = {}) {
-    const token=generation;
-    ready=false; selected=null; pending=null; draw();
-    if(ended()) return;
-    if(mode==='local') human=game.turn();
-    if(game.turn()!==human) {
-        message(opponent()+' is thinking…');
-        let reply;
-        try { reply = usesMaia() ? await askMaia() : await search(); }
-        catch (e) { if(token===generation){ready=false;message(opponent()+' is unavailable','Tap New game to try again. ('+e.message+')');draw();} return; }
-        if(token!==generation) return;
-        const opponentMove = game.move(object(reply.move));
-        draw();
-        if(ended()) return;
-    }
-    if(mode==='train') {
-        message('Checking the position…');
-        best=await search();
-    }
-    if(token!==generation) return;
-    ready=true;
-    if(mode==='local') message((human==='w'?'White':'Black')+' to move',game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
-    else message(game.in_check()?'You’re in check':'Your move', 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.');
+    const token = generation;
+    ready = false;
+    selected = pending = null;
+    if (ended()) return;
     draw();
-    if(comment){greeted=true;requestTaunt(comment, move.san);}else if(!greeted){greeted=true;requestTaunt('greeting');}
+    if (mode==='local') {
+        human = game.turn();
+        ready = true;
+        message((human==='w'?'White':'Black')+' to move', game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
+        return;
+    }
+    if (game.turn()!==human) {
+        message(opponent()+' is thinking…');
+        try {
+            const reply = usesMaia() ? await askMaia() : await search();
+            if (token!==generation) return;
+            if (!reply?.move || !game.move(object(reply.move))) throw new Error('No legal move received');
+        } catch (e) {
+            if (token===generation) {
+                message(opponent()+' is unavailable','Tap New game to try again. ('+e.message+')');
+                draw();
+            }
+            return;
+        }
+        if (ended()) return;
+        draw();
+    }
+    message('Checking the position…');
+    const analysis = await search();
+    if (token!==generation) return;
+    best = analysis;
+    setEvaluation(best);
+    ready = true;
+    const legal = game.moves();
+    const onlyMove = legal.length===1 ? legal[0] : '';
+    const mate = best.mate < 0 ? opponent()+' has mate in '+Math.abs(best.mate)+'.' : '';
+    const instruction = 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.';
+    if (onlyMove) message('Only legal move', onlyMove+' is your only legal move. '+(mate||'Play it to continue.'));
+    else if (mate) message('Forced mate against you', mate+' The game is still in play.');
+    else message(game.in_check()?'You’re in check':'Your move', instruction);
+    draw();
+
+    if (mate || onlyMove) {
+        greeted = true;
+        showPositionTaunt(mate ? 'forced loss' : 'forced move', onlyMove);
+    } else if (comment) {
+        greeted = true;
+        if (comment==='forced loss' || comment==='forced move') {
+            showPositionTaunt('move', move.san);
+        } else {
+            requestTaunt(comment, move.san);
+        }
+    } else if (!greeted) {
+        greeted = true;
+        requestTaunt('greeting');
+    }
 }
 async function tap(square) {
     if(!ready)return;
@@ -255,36 +348,37 @@ async function tap(square) {
     if (options[0]) await playMove(options[0]);
 }
 async function playMove(move) {
-    if(mode==='local'){redoStack=[];game.move(move);turn();return;}
-    if(mode==='cpu'){
-        const token=generation;
-        ready=false;selected=null;draw();
-        message('Evaluating your move…');
-        const preferred=await search();
-        if(token!==generation)return;
-        const played=uci(move)===preferred.move?preferred:await search(uci(move));
-        if(token!==generation)return;
-        const facts=taunts.classify(preferred,played);
-        redoStack=[];
-        const actual=game.move(move);
-        turn({move:actual,comment:facts});
+    if (!ready || game.game_over()) return;
+    if (mode==='local') {
+        redoStack = [];
+        game.move(move);
+        turn();
         return;
     }
-    selected=null; pending=null;ready=false;draw();
-    const token=generation;
-    message('Checking your move…');
-    const result=uci(move)===best.move?best:await search(uci(move));
-    if(token!==generation)return;
-    const comment = taunts.classify(best, result);
-    if(best.score-result.score>=100){
-        pending=move; ready=true;
-        message('Try another move',move.san+' gives up about '+(Math.abs(best.score)>20000||Math.abs(result.score)>20000?'a forced mate sequence.':((best.score-result.score)/100).toFixed(1)+' pawns of evaluation.')+' '+describeMove(move)+' Try again or play it to see the reply.');
+    const forced = game.moves().length===1;
+    const token = generation;
+    selected = pending = null;
+    ready = false;
+    draw();
+    message(mode==='cpu'?'Evaluating your move…':'Checking your move…');
+    const result = uci(move)===best.move ? best : await search(uci(move));
+    if (token!==generation) return;
+    const comment = taunts.classify(best, result, forced);
+    if (mode==='train' && !forced && (comment==='blunder' || comment==='big blunder')) {
+        pending = move;
+        ready = true;
+        setEvaluation(result);
+        const cost = result.mate < 0 ? ' allows forced mate.' :
+            best.mate > 0 && !(result.mate > 0) ? ' misses a forced mate.' :
+            ' gives up about '+((best.score-result.score)/100).toFixed(1)+' pawns of evaluation.';
+        message('Try another move', move.san+cost+' '+describeMove(move)+' Try again or play it to see the reply.');
         draw();
         greeted = true;
         requestTaunt(comment, move.san);
         return;
     }
-    redoStack=[];turn({move:game.move(move),comment});
+    redoStack = [];
+    turn({move:game.move(move),comment});
 }
 function start(){
     promotionPending=null;el('promotion-modal').hidden=true;
@@ -320,7 +414,7 @@ el('fresh').onclick=start;
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
 el('toggle-taunts').onclick=()=>{
     if(tauntState==='download-error'){clearTimeout(aiRetryTimer);aiRetries=0;tauntBridge.download();}
-    if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();if(deferredTaunt) resumeTaunts(); else requestTaunt('greeting');}
+    if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();if(ended()) return;if(deferredTaunt) resumeTaunts(); else requestTaunt('greeting');}
 };
 el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
 el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};

@@ -1,7 +1,9 @@
 'use strict';
 const taunts = (() => {
  const voices={pip:'a playful nervous beginner',rosa:'a cheeky park player',viktor:'a smug sarcastic club player',stockfish:'a dry sarcastic computer'};
- function classify(best,played) {
+ function classify(best,played,forced=false) {
+  if (played?.mate < 0) return forced || best?.mate < 0 ? 'forced loss' : 'big blunder';
+  if (forced) return 'forced move';
   if(!Number.isFinite(best?.score)||!Number.isFinite(played?.score))return 'move';
   const loss=Math.max(0,best.score-played.score);
   if(loss>=300)return 'big blunder';
@@ -21,6 +23,9 @@ const taunts = (() => {
  };
  const strongLanguage = /\b(?:fuck(?:s|ed|ing|er|ers|wit|wits)?|(?:bull|horse|dog)?shit(?:s|ty|show|head)?|cunts?|twats?|wankers?|dickheads?|pricks?|bollocks)\b/i;
  const offensiveLines = {
+  'forced loss': ['Well, shit. Checkmate is forced from here.'],
+  'forced move': ['You had one fucking move.'],
+
   greeting: [
    'Right, move a fucking piece before the pawns start charging rent.',
    'Your move, you magnificent dickhead. Try to keep the king out of the bin.',
@@ -58,7 +63,7 @@ const taunts = (() => {
   ],
   draw: [
    'A fucking draw. We spent all that time to find out we’re both dickheads.',
-   'Well, shit. Two kings left and neither of them knows what the fuck just happened.',
+   'Well, shit. Neither of us gets to brag about that one.',
    'A draw. All that smug bollocks and neither of us could finish the job.'
   ]
  };
@@ -73,13 +78,15 @@ const taunts = (() => {
   if (offensive) {
    const prefix = move ? move+'? ' : '';
    const choices = offensiveLines[event].map(reply=>prefix+reply).filter(reply=>reply!==previous);
-   return choices[Math.floor(Math.random()*choices.length)];
+   return choices[Math.floor(Math.random()*choices.length)] || prefix+offensiveLines[event][0];
   }
   switch (event) {
    case 'big blunder': return move+'? Even my pawns saw that coming.';
    case 'blunder': return move+'? You’re making my job easy.';
    case 'good move': return move+' was good. There, I said it.';
    case 'move': return move+'? Let’s see where that gets you.';
+   case 'forced loss': return 'Checkmate is forced from this position.';
+   case 'forced move': return move+' is the only legal move.';
    case 'win': return 'Good game. I’ll try to look surprised.';
    case 'loss': return 'Fine, you got me. Good game.';
    case 'draw': return 'A draw. We’ll have to settle this another time.';
