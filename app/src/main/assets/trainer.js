@@ -292,7 +292,8 @@ function openGameResult(title, detail, event) {
     if (!el('lobby').hidden || el('game-result').open) return;
     const moves = game.history();
     gameResult = {event:mode==='local' ? null : event, closingMove:moves[moves.length-1] || '', request:0, attempt:0};
-    el('result-emblem').textContent = event==='draw' ? '½' : '♚';
+    el('result-avatar').hidden = mode==='local';
+    updateOpponentAvatar('result-avatar', 'result-face');
     el('result-title').textContent = title;
     el('result-detail').textContent = detail;
     el('result-detail').hidden = !detail;
@@ -477,11 +478,14 @@ function picker(show) {
     document.querySelector('#lobby nav').hidden=show;
     el('bot-picker').hidden=!show;
 }
+function updateOpponentAvatar(avatarId, faceId) {
+    const face = mode==='cpu' ? bot.face : '';
+    el(faceId).textContent = face;
+    el(avatarId).classList.toggle('bot-face', !!face);
+}
 function showOpponent() {
-    const face=mode==='cpu'?bot.face:'';
-    document.querySelector('.sender').textContent=mode==='local'?'Game':opponent();
-    el('avatar-face').textContent=face;
-    document.querySelector('#match .avatar').classList.toggle('bot-face', !!face);
+    document.querySelector('.sender').textContent = mode==='local' ? 'Game' : opponent();
+    updateOpponentAvatar('match-avatar', 'avatar-face');
 }
 function screen(menu) {
     el('lobby').hidden=!menu;

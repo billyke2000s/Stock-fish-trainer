@@ -43,11 +43,11 @@
 <div class="match-title"><span class="title-flourish" aria-hidden="true">❧</span><h1 id="mode-title">Train</h1><span class="title-flourish mirror" aria-hidden="true">❧</span></div>
 <div id="mode-tagline" class="match-tagline">PRACTISE · LEARN · IMPROVE</div>
 </div><div class="match-stage"><div class="board-frame"><div id="ranks" aria-hidden="true"></div><div id="board" aria-label="Chessboard"></div><div id="files" aria-hidden="true"></div></div><aside class="match-sidebar" aria-label="Game information and controls"><section class="coach-chat" aria-label="Coach message">
-  <div class="avatar" aria-hidden="true"><span id="avatar-face"></span><span class="avatar-online"></span></div>
+  <div class="avatar" id="match-avatar" aria-hidden="true"><span id="avatar-face" class="opponent-face"></span><span class="avatar-online"></span></div>
   <div class="conversation">
     <strong class="sender">Stockfish</strong>
     <div class="bubble"><div id="message-body" role="status" aria-live="polite" aria-atomic="true">
-      <h2 id="status">Starting engine…</h2><p id="note"></p><p id="move-taunt"></p>
+      <h2 id="status">Starting engine…</h2><p id="note"></p><p id="move-taunt" class="dialogue-line"></p>
     </div></div>
   </div>
 </section>
@@ -57,12 +57,18 @@
 </div></details><section class="history-panel" aria-label="Game moves"><h3><span aria-hidden="true">☷</span> Game moves</h3><div id="moves" role="list"></div></section></aside></div><div id="promotion-modal" class="promotion-modal" hidden role="dialog" aria-modal="true" aria-label="Choose promotion piece"><div class="promotion-card"><strong>Promote your pawn</strong><div class="promotion-choices"><button data-promotion="q" type="button">♛<span>Queen</span></button><button data-promotion="r" type="button">♜<span>Rook</span></button><button data-promotion="b" type="button">♝<span>Bishop</span></button><button data-promotion="n" type="button">♞<span>Knight</span></button></div><button id="promotion-cancel" type="button">Cancel</button></div></div>
 <dialog id="game-result" aria-labelledby="result-title" aria-describedby="rematch-question">
   <div class="result-card">
-    <div class="result-emblem" id="result-emblem" aria-hidden="true">♚</div>
-    <h2 id="result-title"></h2>
-    <p id="result-detail" hidden></p>
+    <header class="result-heading">
+      <div class="avatar" id="result-avatar" aria-hidden="true" hidden><span id="result-face" class="opponent-face"></span></div>
+      <div>
+        <h2 id="result-title"></h2>
+        <p id="result-detail" hidden></p>
+      </div>
+    </header>
     <figure id="result-voice" hidden>
-      <figcaption id="result-speaker"></figcaption>
-      <blockquote id="result-quote" aria-live="polite"></blockquote>
+      <figcaption id="result-speaker" class="sender"></figcaption>
+      <div class="bubble result-bubble">
+        <blockquote id="result-quote" class="dialogue-line" aria-live="polite"></blockquote>
+      </div>
     </figure>
     <p id="rematch-question">Play again?</p>
     <div class="result-actions">
