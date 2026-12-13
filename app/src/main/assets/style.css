@@ -448,46 +448,9 @@ main:has(#match:not([hidden])){width:min(100%,600px);padding:0}
 /* Where an opponent line came from (Gemma or a stock line), shown when enabled in settings. */
 .line-source { font-size: .75em; opacity: .6; font-style: normal; }
 
-/* ===== December 2026 layout pass ===================================================== */
-/* Board: brighter dark squares and a gold rim on black pieces so they never vanish. */
-#match .sq.dark:not(.capture){background-color:#245a41;background-image:linear-gradient(145deg,#2f6a4d 0%,#245a41 60%,#1d4c37 100%)}
-#match .chess-piece{position:relative;z-index:1;stroke:#e4c07c;stroke-width:1.7;filter:drop-shadow(0 0 1.3px #f3d390cc) drop-shadow(0 2px 1px #000a)}
-#match .sq.white .chess-piece{stroke:#5d4324;stroke-width:1.2;filter:drop-shadow(0 2px 1px #0009)}
-/* Last move and a king in check. */
-#match .sq.last::before,#match .sq.check::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0}
-#match .sq.last::before{background:#f2d56f4d;box-shadow:inset 0 0 0 2px #f2d56f99}
-#match .sq.check::before{background:radial-gradient(circle,#ff5b48 0%,#ff3b2fb0 42%,#ff3b2f00 74%)}
-
-/* Evaluation: a slim two-tone bar down the right edge of the board. */
-#match .board-frame{position:relative;padding-right:17px}
-#match.no-eval .board-frame{padding-right:5px}
-.eval-bar{position:absolute;right:4px;top:6px;bottom:calc(var(--coord,1.15rem) + 2px);width:8px;border-radius:5px;overflow:hidden;background:#0a110d;border:1px solid #b1945e;z-index:3}
-#eval-bar-fill{position:absolute;left:0;right:0;bottom:0;height:50%;background:#efe4c5;transition:height .35s ease}
-.eval-bar.black-bottom{background:#efe4c5}
-.eval-bar.black-bottom #eval-bar-fill{background:#0a110d}
-
-/* Moves: one scrolling line, with the evaluation (or the result) at the front. */
-.move-strip{display:flex;align-items:center;gap:6px;min-height:42px;padding:5px 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap;border:1px solid #8d774b;border-radius:12px;background:#0b1913d9;color:#efe6cf;font-size:.85rem}
-.move-strip::-webkit-scrollbar{display:none}
-.eval-chip{flex:none;min-width:44px;text-align:center;font:700 .78rem/1 system-ui,sans-serif;padding:6px 7px;border-radius:8px;background:#efe4c5;color:#10201a}
-#strip-moves{display:flex;align-items:center;gap:1px}
-.strip-number{color:#c9a96a;font-size:.76rem;margin:0 1px 0 6px}
-.strip-number:first-child{margin-left:0}
-#match .move-strip button.strip-move{min-height:30px;padding:3px 6px;border:0;border-radius:7px;background:none;box-shadow:none;font-size:.86rem;font-weight:600;color:#efe6cf}
-#match .move-strip button.strip-move.bad{color:#ff9f8c}
-#match .move-strip button.strip-move.best{color:#a5e8b5}
-#match .move-strip button.strip-move.current{background:#e6c27a;color:#14231b}
-#match .history-panel{display:none!important}
-
-/* Review controls. */
-.review-bar{display:flex;align-items:center;gap:6px}
-#match .review-bar button{flex:none;min-height:40px;min-width:44px;padding:6px 10px}
-#review-count{flex:1;text-align:center;font-size:.8rem;color:#e6cf9e}
-#match #review-exit{background:linear-gradient(145deg,#715426,#30291c 54%,#192119);border-color:#d1a45e}
-
 /* Player vs Player: no opponent chat; each side has a plate that lights up on its turn. */
 #match.local .coach-chat{display:none!important}
-.player-plate{display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 12px;border:1px solid #3a5747;border-radius:14px;background:#0e1d16;color:#cfd8cf;transition:background .2s ease,border-color .2s ease,box-shadow .2s ease}
+.player-plate{display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 12px;border:1px solid #3a5747;border-radius:14px;background:#0e1d16;color:#cfd8cf}
 .plate-piece{font:1.6rem/1 Georgia,'Times New Roman',serif;color:#f0d79f}
 .player-plate[data-color=b] .plate-piece{color:#0b140f;text-shadow:0 0 1px #e6c58b,0 0 2px #e6c58b}
 .plate-name{font:1.05rem Georgia,serif;color:#f4e6c6}
@@ -495,47 +458,7 @@ main:has(#match:not([hidden])){width:min(100%,600px);padding:0}
 .plate-state:empty{display:none}
 .player-plate.active{border-color:#e6c27a;background:linear-gradient(135deg,#2b4b38,#12271d);box-shadow:0 0 0 1px #e6c27a55,0 0 16px #e6c27a30}
 .player-plate.in-check .plate-state{background:#e5533f;color:#fff}
-
-/* Phone (portrait): one compact header row, the board near the top, then plates and
-   moves next to it, the coach under the board, and settings last. */
 @media (orientation:portrait),(max-width:479px){
- #match{gap:8px;padding-top:10px}
- #match .match-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:8px}
- #match .match-header{display:contents}
- #match .match-brand,#match .title-flourish,#match .decor{display:none}
- #match #menu{grid-column:1;grid-row:1/3}
- #match #fresh{grid-column:3;grid-row:1/3}
- #match .match-title{grid-column:2;grid-row:1}
- #match #mode-title{font-size:clamp(1.2rem,5.8vw,1.65rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- #match .match-tagline{grid-column:2;grid-row:2;margin:1px 0 0;font-size:.52rem;letter-spacing:.16em}
- #match #menu,#match #fresh{min-height:38px;padding:6px 10px;font-size:.82rem}
- #match .match-stage{gap:8px!important}
  #plate-top{order:1}
- #match .board-frame{order:2}
- #plate-bottom{order:3}
- #move-strip{order:4}
- #review-bar{order:5}
- #match .coach-chat{order:6;height:auto!important;min-height:0!important}
- #match .actions{order:7}
- #match .eval-panel{order:8}
- #match .game-toolbar{order:9}
- #match .music-panel{order:10}
+ #plate-bottom{order:2}
 }
-/* Landscape: plates sit at the top of the side panel, above the moves. */
-@media (orientation:landscape) and (min-width:480px){
- #match .player-plate{min-height:40px;padding:5px 10px}
- #match .move-strip{flex:none}
-}
-
-/* Menu: a smaller hero, no filler labels. */
-.lobby-hero{min-height:clamp(150px,24vh,230px)}
-.hero-copy{padding:18px}
-.hero-copy h1{font-size:clamp(2.1rem,8.5vw,3.2rem);margin:8px 0}
-.hero-piece{font-size:clamp(110px,33vw,175px)}
-.hero-pawn{font-size:clamp(58px,16vw,92px)}
-.lobby-footer{justify-content:flex-end}
-.bot-rating{white-space:nowrap}
-.bot-record{font-size:.7rem;color:#e6c58b}
-.bot-record:empty{display:none}
-/* No empty row where the Train-only buttons would be. */
-#match .actions:not(:has(> :not([hidden]))){display:none}
