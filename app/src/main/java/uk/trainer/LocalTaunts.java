@@ -1,6 +1,8 @@
 package uk.trainer;
 
 import android.app.Activity;
+import android.content.Context;
+import android.net.ConnectivityManager;
 import android.os.Process;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -91,6 +93,12 @@ public final class LocalTaunts {
         if (!supported) return "unavailable";
         if (downloading) return "downloading";
         return modelFile.isFile() && modelFile.length() == MODEL_BYTES ? "installed" : "missing";
+    }
+
+    /** True when the current connection may cost the player money, such as mobile data. */
+    @JavascriptInterface public boolean metered() {
+        ConnectivityManager connectivity = (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+        return connectivity == null || connectivity.isActiveNetworkMetered();
     }
 
     @JavascriptInterface public void download() {

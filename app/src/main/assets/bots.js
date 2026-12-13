@@ -11,6 +11,6 @@ const BOTS = [
         engine:'maia', elo:1100, randomRate:0.03, topP:0.95},
     {id:'viktor', level:'Hard', name:'Viktor', face:'🎩', rating:'~1600–1800', blurb:'Club player who punishes mistakes',
         engine:'maia', elo:1800, randomRate:0, topP:0.7},
-    {id:'stockfish', level:'Very hard', name:'Stockfish', face:'', rating:'Engine', blurb:'The full Stockfish engine',
+    {id:'stockfish', level:'Very hard', name:'Stockfish', face:'', rating:'Engine', blurb:'Stockfish 19, playing to win',
         engine:'stockfish'},
 ];

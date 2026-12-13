@@ -42,7 +42,12 @@ const openings = [['e4','e5'],['e4','c5'],['d4','d5'],['e4','c6'],['Nf3','d5'],[
 let mode;
 let worker, generation = 0, human, selected, pending, best, ready, previousOpening;
 let bot = BOTS[BOTS.length-1], maia, maiaId = 0;
-let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null;
+let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null, openingPlies=0;
+// Stockfish search limits. Whichever limit is reached first ends the search, so slow
+// phones still answer within the time limit.
+const ANALYSIS_SEARCH = 'depth 12 movetime 1500'; // coach checks and the Train opponent
+const OPPONENT_SEARCH = 'depth 22 movetime 2000'; // Very hard: Stockfish playing to win
+let downloadConfirm = false;
 const tauntBridge = window.AndroidTaunts;
 let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
@@ -83,7 +88,14 @@ function setEvaluation(result, side=game.turn()) {
         ? {score:sign*result.score, mate:Number.isFinite(result.mate) ? sign*result.mate : null}
         : null;
 }
-function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
+function pliesToUndo() {
+    return undoPlies({plies:game.history().length, turn:game.turn(), human, mode, openingPlies});
+}
+function updateToolbar() {
+    el('undo').disabled = !pliesToUndo();
+    el('redo').disabled = !redoStack.length;
+    updateEvaluation();
+}
 function afterManualEdit() {
     dismissResult();
     resetTaunts();
@@ -101,24 +113,57 @@ function afterManualEdit() {
     }
     draw();
     message('Board updated', 'Checking the position…');
-    worker = new Worker('stockfish.js');
-    worker.onmessage = ({data}) => {
-        if (data==='uciok') worker.postMessage('isready');
-        if (data==='readyok') turn();
+    worker = startEngine(turn);
+}
+// Starts a Stockfish worker and calls onReady once it accepts commands.
+function startEngine(onReady) {
+    const engine = new Worker('stockfish.js');
+    engine.onmessage = ({data}) => {
+        if (data==='uciok') {
+            engine.postMessage('setoption name Hash value 16');
+            engine.postMessage('isready');
+        }
+        if (data==='readyok') onReady();
     };
-    worker.postMessage('uci');
+    engine.onerror = () => {
+        if (engine !== worker) return;
+        ready = false;
+        message('Engine unavailable', 'Tap New game to restart.');
+        draw();
+    };
+    engine.postMessage('uci');
+    return engine;
 }
 
 const usesMaia = () => mode==='cpu' && bot.engine==='maia';
 const opponent = () => mode==='cpu' ? bot.name : 'Stockfish';
 const wait = ms => new Promise(resolve=>setTimeout(resolve, ms));
 // Maia-3 runs in its own worker that stays loaded between games (the model is ~22 MB).
+// Every request waits in maiaPending until the worker answers it, so a request that is
+// overtaken by a newer one (after Undo or New game) is still settled, not leaked.
+const maiaPending = new Map();
+function maiaWorker() {
+    if (maia) return maia;
+    const engine = new Worker('maia.js');
+    engine.onmessage = ({data}) => {
+        const request = maiaPending.get(data.id);
+        if (!request) return;
+        maiaPending.delete(data.id);
+        data.error ? request.reject(new Error(data.error)) : request.resolve(data);
+    };
+    engine.onerror = e => {
+        e.preventDefault?.();
+        if (maia === engine) maia = null;
+        engine.terminate();
+        for (const request of maiaPending.values()) request.reject(new Error(e.message || 'Maia worker failed'));
+        maiaPending.clear();
+    };
+    return maia = engine;
+}
 function maiaRequest(payload) {
-    if (!maia) maia = new Worker('maia.js');
-    const engine = maia, id = ++maiaId;
+    const engine = maiaWorker(), id = ++maiaId;
     return new Promise((resolve, reject) => {
-        engine.onmessage = ({data}) => { if (data.id !== id) return; data.error ? reject(new Error(data.error)) : resolve(data); };
-        engine.onerror = e => { e.preventDefault?.(); maia = null; engine.terminate(); reject(new Error(e.message || 'Maia worker failed')); };
+        maiaPending.set(id, {resolve, reject});
         engine.postMessage({id, ...payload});
     });
 }
@@ -147,10 +192,11 @@ function updateTauntToggle() {
     const button=el('toggle-taunts');
     const active=aiActive();
     button.hidden=!mode || mode==='local' || tauntState==='installed';
-    button.disabled=tauntState!=='download-error' && tauntState!=='load-error';
+    button.disabled=!['missing','download-error','load-error'].includes(tauntState);
     button.removeAttribute('aria-pressed');
     const modelStatus = {
-        missing: 'Preparing Gemma 3 270M (253 MB)…',
+        missing: downloadConfirm ? 'You’re on mobile data · tap again to download 253 MB'
+            : 'Download AI dialogue (253 MB)',
         downloading: 'Downloading Gemma 3 270M… ' + tauntProgress + '%',
         'download-error': 'AI download failed · retry',
         'load-error': 'AI failed to load · retry',
@@ -160,7 +206,19 @@ function updateTauntToggle() {
     button.textContent = tauntState === 'installed' ? '' : modelStatus;
     el('model-info').textContent = tauntState === 'installed' ? modelStatus : '';
     tauntBridge?.enable(active);
-    if (tauntState==='missing') tauntBridge?.download();
+}
+// The 253 MB dialogue model is only downloaded when the player asks for it, with an
+// extra confirmation tap on mobile data.
+function downloadModel() {
+    if (tauntBridge?.metered?.() && !downloadConfirm) {
+        downloadConfirm = true;
+        updateTauntToggle();
+        return;
+    }
+    downloadConfirm = false;
+    clearTimeout(aiRetryTimer);
+    aiRetries = 0;
+    tauntBridge?.download();
 }
 function requestTaunt(event, move=null) {
     if (!mode || mode==='local') return;
@@ -258,7 +316,7 @@ function draw() {
 }
 function uci(m) { return m.from+m.to+(m.promotion||''); }
 function object(move) {return {from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]};}
-function search(limit='') {
+function search(limit='', go=ANALYSIS_SEARCH) {
     const engine = worker;
     return new Promise(resolve => {
         let score, mate = null;
@@ -272,7 +330,7 @@ function search(limit='') {
             if (String(data).startsWith('bestmove ')) resolve({move:data.split(' ')[1], score, mate});
         };
         engine.postMessage('position startpos moves '+game.history({verbose:true}).map(uci).join(' '));
-        engine.postMessage('go depth 8'+(limit?' searchmoves '+limit:''));
+        engine.postMessage('go '+go+(limit?' searchmoves '+limit:''));
     });
 }
 function showPositionTaunt(event, move=null) {
@@ -352,7 +410,7 @@ async function turn({move, comment} = {}) {
     if (game.turn()!==human) {
         message(opponent()+' is thinking…');
         try {
-            const reply = usesMaia() ? await askMaia() : await search();
+            const reply = usesMaia() ? await askMaia() : await search('', mode==='cpu' ? OPPONENT_SEARCH : ANALYSIS_SEARCH);
             if (token!==generation) return;
             if (!reply?.move || !game.move(object(reply.move))) throw new Error('No legal move received');
         } catch (e) {
@@ -436,24 +494,51 @@ async function playMove(move) {
     redoStack = [];
     turn({move:game.move(move),comment});
 }
-function start(){
+function start() {
     dismissResult();
-    promotionPending=null;el('promotion-modal').hidden=true;
-    resetTaunts(); generation++; worker?.terminate(); worker=null;
-    game.reset(); redoStack=[];boardFlipped=false;lastEvaluation=null;ready=false;pending=null;selected=null;
-    human=mode==='train' && Math.random()<0.5?'b':'w';
-    el('hint').hidden=mode!=='train';
-    if(mode==='local'){turn();return;}
-    worker=new Worker('stockfish.js');
-    if(mode==='train'){
-    const choices=openings.filter(o=>o!==previousOpening);
-    previousOpening=choices[Math.floor(Math.random()*choices.length)];
-    previousOpening.forEach(m=>game.move(m));
+    promotionPending = null;
+    el('promotion-modal').hidden = true;
+    resetTaunts();
+    generation++;
+    worker?.terminate();
+    worker = null;
+    game.reset();
+    redoStack = [];
+    boardFlipped = false;
+    lastEvaluation = null;
+    ready = false;
+    pending = selected = null;
+    openingPlies = 0;
+    human = mode==='train' && Math.random()<0.5 ? 'b' : 'w';
+    el('hint').hidden = mode!=='train';
+    if (mode==='local') {
+        turn();
+        return;
     }
-    draw();message('Starting engine…');
-    worker.onerror=()=>{ready=false;message('Engine unavailable','Tap New game to restart.');draw();};
-    worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('setoption name Hash value 8');worker.postMessage('isready');}if(data==='readyok'){const token=generation;if(usesMaia()){message('Waking up '+bot.name+'…');maiaRequest({warmup:true}).then(()=>{if(token===generation)turn();},e=>{if(token===generation){message(bot.name+' is unavailable',e.message);draw();}});}else turn();}};
-    worker.postMessage('uci');
+    if (mode==='train') {
+        const choices = openings.filter(o => o!==previousOpening);
+        previousOpening = choices[Math.floor(Math.random()*choices.length)];
+        previousOpening.forEach(m => game.move(m));
+        openingPlies = previousOpening.length;
+    }
+    draw();
+    message('Starting engine…');
+    const token = generation;
+    worker = startEngine(() => {
+        if (token!==generation) return;
+        if (!usesMaia()) {
+            turn();
+            return;
+        }
+        message('Waking up '+bot.name+'…');
+        maiaRequest({warmup:true}).then(
+            () => { if (token===generation) turn(); },
+            e => {
+                if (token!==generation) return;
+                message(bot.name+' is unavailable', e.message);
+                draw();
+            });
+    });
 }
 document.querySelectorAll('[data-promotion]').forEach(button => button.onclick = () => {
     const position = promotionPending;
@@ -476,11 +561,24 @@ el('game-result').addEventListener('cancel', event => {
 });
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
 el('toggle-taunts').onclick=()=>{
-    if(tauntState==='download-error'){clearTimeout(aiRetryTimer);aiRetries=0;tauntBridge.download();}
+    if(tauntState==='missing' || tauntState==='download-error'){downloadModel();return;}
     if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();if(ended()) return;if(deferredTaunt) resumeTaunts(); else requestTaunt('greeting');}
 };
-el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
-el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};
+// Undo and Redo work in steps: one step is everything Undo removed at once.
+el('undo').onclick = () => {
+    const count = pliesToUndo();
+    if (!count) return;
+    const step = [];
+    for (let i=0; i<count; i++) step.unshift(game.undo());
+    redoStack.push(step);
+    afterManualEdit();
+};
+el('redo').onclick = () => {
+    const step = redoStack.pop();
+    if (!step) return;
+    for (const move of step) game.move({from:move.from, to:move.to, promotion:move.promotion});
+    afterManualEdit();
+};
 window.pgnExportResult=(ok,note)=>message(ok?'PGN exported':'PGN not saved',note);
 el('export').onclick=()=>{const pgn=game.pgn();if(!game.history().length){message('Nothing to export','Play a move first.');return;}if(window.AndroidPgn&&typeof window.AndroidPgn.savePgn==='function'){window.AndroidPgn.savePgn(pgn);return;}message('Export unavailable','Android file saving is not available in this environment.');};
 function picker(show) {

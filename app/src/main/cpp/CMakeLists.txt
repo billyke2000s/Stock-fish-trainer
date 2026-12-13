@@ -13,9 +13,12 @@ if(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     target_compile_definitions(trainer_taunts PRIVATE TRAINER_32_BIT)
 else()
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-    # The distributed APK uses the debug Gradle variant. Optimize inference there too.
-    set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O3")
-    set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O3")
+    # Optimize inference in every Gradle variant: releases are release-signed when a
+    # signing key is configured in CI, and fall back to the debug variant otherwise.
+    foreach(config DEBUG RELEASE RELWITHDEBINFO)
+        set(CMAKE_C_FLAGS_${config} "${CMAKE_C_FLAGS_${config}} -O3")
+        set(CMAKE_CXX_FLAGS_${config} "${CMAKE_CXX_FLAGS_${config}} -O3")
+    endforeach()
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
