@@ -65,3 +65,13 @@ test('the best move is credited as the top choice', () => {
     assert.equal(f.topChoice, true);
     assert.match(insight.promptFacts(f), /best move on the board/);
 });
+
+test('once the opponent has replied, the coach describes the real reply', () => {
+    const f = analyse(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'Qg5',
+        {move:'g8f6', score:-20, pv:['g8f6']},
+        {move:'d8g5', score:-900, pv:['d8g5', 'f3g5']});
+    assert.equal(insight.coachText(f, {to:'g5', san:'Nxg5', captured:'q'}),
+        'Qg5 left your queen hanging, and Nxg5 took it. Better was Nf6.');
+    assert.equal(insight.coachText(f, {to:'a3', san:'a3'}),
+        'Qg5 left your queen hanging to Nxg5, but your opponent missed it. Better was Nf6.');
+});

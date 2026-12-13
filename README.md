@@ -28,7 +28,9 @@ On supported 64-bit Android devices, you can download Gemma 3 270M IT (253 MB) f
 1. Choose **Train** from the main menu. The trainer picks one of eight opening positions and assigns you White or Black.
 2. Tap a piece to highlight its legal destinations, then tap the square you want.
 3. If the coach spots a mistake, it tells you what goes wrong, for example *Qg5 leaves your queen hanging: Nxg5 takes it. Better was Nf6.* Try a different move. **Hint** reveals a suggested move. **Play my move** lets you see Stockfish’s reply.
-4. Tap **New game** for a fresh opening. The move list below the board tracks the current game.
+4. Tap **New game** for a fresh opening. The move list under the board marks your moves (`!` best, `?!` inaccuracy, `?` mistake, `??` blunder); tap any move, or **Review**, to step through the game with the coach's notes. The bar beside the board shows the engine's evaluation; **Eval: Off** hides it.
+
+In **Player vs Player**, each side has its own plate that lights up with *Your turn* (and *Check!*).
 
 Tap **♫ Music** for the three-song medieval soundtrack: *Tavern Estampie* (a fast dance), *Banners at Dawn* (a march) and *Cloister Bells* (a calm chant for long thinks). The next song plays when the current one ends. Your music preference is saved on this device.
 

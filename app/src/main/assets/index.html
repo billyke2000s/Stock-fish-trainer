@@ -18,7 +18,7 @@
 <nav aria-label="Game modes">
 <button id="resume" hidden><span class="mode-icon" aria-hidden="true">▶</span><span class="mode-copy"><b>Resume game</b><span>Return to your board</span></span><span class="mode-arrow" aria-hidden="true">›</span></button>
 <button class="training-tile" data-mode="train"><span class="mode-icon" aria-hidden="true">♘</span><span class="mode-copy"><b>Train</b><span>Improve with your Stockfish coach</span></span><span class="mode-arrow" aria-hidden="true">→</span></button>
-<div class="mode-heading"><span>PLAY A MATCH</span><span>02 MODES</span></div>
+<div class="mode-heading"><span>PLAY A MATCH</span></div>
 <button class="play-tile cpu-tile" data-mode="cpu">
   <span class="tile-top"><span class="tile-number">01 / SOLO</span><span class="mode-arrow" aria-hidden="true">↗</span></span>
   <span class="tile-illustration" aria-hidden="true"><span class="mini-board"></span><span class="tile-piece rook">♜</span><span class="secondary-piece">♟</span></span>
@@ -35,14 +35,14 @@
 <div id="bot-list"></div>
 <p class="picker-note">Easy, Medium and Hard are Maia-3, a model trained on real human games. Very hard is Stockfish.</p>
 </section>
-<footer class="lobby-footer"><span><i></i> OFFLINE PLAY</span><span>MAIA + STOCKFISH</span></footer>
+<footer class="lobby-footer"><span>MAIA + STOCKFISH</span></footer>
 </section>
 <section id="match" hidden>
 <div class="match-atmosphere" aria-hidden="true"><svg class="decor decor-left" viewBox="0 0 64 64"><use href="#piece-q"/></svg><svg class="decor decor-right" viewBox="0 0 64 64"><use href="#piece-n"/></svg></div>
 <div class="match-top"><header class="match-header"><button id="menu"><span aria-hidden="true">☰</span> Menu</button><div class="match-brand"><span aria-hidden="true">♞</span><span>CHESS STUDIO</span></div><button id="fresh"><span aria-hidden="true">＋</span> New game</button></header>
 <div class="match-title"><span class="title-flourish" aria-hidden="true">❧</span><h1 id="mode-title">Train</h1><span class="title-flourish mirror" aria-hidden="true">❧</span></div>
 <div id="mode-tagline" class="match-tagline">PRACTISE · LEARN · IMPROVE</div>
-</div><div class="match-stage"><div class="board-frame"><div id="ranks" aria-hidden="true"></div><div id="board" aria-label="Chessboard"></div><div id="files" aria-hidden="true"></div></div><aside class="match-sidebar" aria-label="Game information and controls"><section class="coach-chat" aria-label="Coach message">
+</div><div class="match-stage"><div class="board-frame"><div class="eval-bar" id="eval-bar" aria-hidden="true"><div id="eval-bar-fill"></div></div><div id="ranks" aria-hidden="true"></div><div id="board" aria-label="Chessboard"></div><div id="files" aria-hidden="true"></div></div><aside class="match-sidebar" aria-label="Game information and controls"><div class="player-plate" id="plate-top" hidden><span class="plate-piece" aria-hidden="true"></span><b class="plate-name"></b><span class="plate-state"></span></div><div class="player-plate" id="plate-bottom" hidden><span class="plate-piece" aria-hidden="true"></span><b class="plate-name"></b><span class="plate-state"></span></div><div class="move-strip" id="move-strip" aria-label="Moves"><span id="eval-chip" class="eval-chip"></span><span id="strip-moves"></span></div><div class="review-bar" id="review-bar" hidden><button type="button" id="review-first" aria-label="First move">⏮</button><button type="button" id="review-prev" aria-label="Previous move">◀</button><span id="review-count"></span><button type="button" id="review-next" aria-label="Next move">▶</button><button type="button" id="review-last" aria-label="Last move">⏭</button><button type="button" id="review-exit">Done</button></div><section class="coach-chat" aria-label="Coach message">
   <div class="avatar" id="match-avatar" aria-hidden="true"><span id="avatar-face" class="opponent-face"></span><span class="avatar-online"></span></div>
   <div class="conversation">
     <strong class="sender">Stockfish</strong>
@@ -52,7 +52,7 @@
   </div>
 </section>
 
-<div class="game-toolbar"><button id="undo" type="button">↶ Undo</button><button id="redo" type="button">↷ Redo</button><button id="flip" type="button">⇅ Flip board</button><button id="export" type="button">Export PGN</button><button id="toggle-taunts" type="button" aria-pressed="false" hidden>AI taunts</button></div><div class="eval-panel" id="eval-panel" hidden><span>Position evaluation</span><strong id="eval-score">0.0</strong><div class="eval-track"><div id="eval-fill"></div></div></div><div class="actions"><button id="hint"><span aria-hidden="true">♧</span> Hint</button><button id="keep" hidden>Play my move</button></div>
+<div class="game-toolbar"><button id="undo" type="button">↶ Undo</button><button id="redo" type="button">↷ Redo</button><button id="flip" type="button">⇅ Flip board</button><button id="export" type="button">Export PGN</button><button id="review" type="button">Review</button><button id="toggle-eval" type="button" aria-pressed="true">Eval: On</button><button id="toggle-taunts" type="button" aria-pressed="false" hidden>AI taunts</button></div><div class="eval-panel" id="eval-panel" hidden><span>Position evaluation</span><strong id="eval-score">0.0</strong><div class="eval-track"><div id="eval-fill"></div></div></div><div class="actions"><button id="hint"><span aria-hidden="true">♧</span> Hint</button><button id="keep" hidden>Play my move</button></div>
 <details class="music-panel" id="banter-settings"><summary>Opponent dialogue</summary><div class="music-actions"><button id="offensive-banter" type="button" aria-pressed="false">Offensive mode: Off</button><button id="line-source" type="button" aria-pressed="false">Show where lines come from: Off</button></div><p class="banter-warning">Very strong language and crude insults when enabled.</p><p id="model-info" class="banter-warning" aria-live="polite"></p></details><details class="music-panel"><summary>♫ Soundtrack settings</summary><div class="music-actions"><button id="music" type="button" aria-pressed="false">♫ Music off</button><select id="song" aria-label="Soundtrack"><option value="tavern">Tavern Estampie</option><option value="banners">Banners at Dawn</option><option value="cloister">Cloister Bells</option></select>
 </div></details><section class="history-panel" aria-label="Game moves"><h3><span aria-hidden="true">☷</span> Game moves</h3><div id="moves" role="list"></div></section></aside></div><div id="promotion-modal" class="promotion-modal" hidden role="dialog" aria-modal="true" aria-label="Choose promotion piece"><div class="promotion-card"><strong>Promote your pawn</strong><div class="promotion-choices"><button data-promotion="q" type="button">♛<span>Queen</span></button><button data-promotion="r" type="button">♜<span>Rook</span></button><button data-promotion="b" type="button">♝<span>Bishop</span></button><button data-promotion="n" type="button">♞<span>Knight</span></button></div><button id="promotion-cancel" type="button">Cancel</button></div></div>
 <dialog id="game-result" aria-labelledby="result-title" aria-describedby="rematch-question">
@@ -73,7 +73,7 @@
     <p id="rematch-question">Play again?</p>
     <div class="result-actions">
       <button id="rematch-yes" type="button" aria-label="Yes, play again" autofocus>Yes</button>
-      <button id="rematch-no" type="button" aria-label="No, review the final board">No</button>
+      <button id="rematch-no" type="button" aria-label="No, look at the final board">No</button><button id="rematch-review" type="button">Review the game</button>
     </div>
   </div>
 </dialog>

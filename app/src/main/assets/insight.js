@@ -44,7 +44,7 @@ const insight = (() => {
         for (let ply = 0; ply < line.length; ply++) {
             const m = board.move(object(line[ply]));
             if (!m) break;
-            if (m.captured) captures.push({mine:m.color === player, piece:m.captured, san:m.san, ply});
+            if (m.captured) captures.push({mine:m.color === player, piece:m.captured, san:m.san, square:m.to, ply});
             if (ply+1 >= LOOKAHEAD && !(m.captured && ply+1 < LOOKAHEAD+2)) break;
         }
         const total = mine => captures.filter(c => c.mine === mine).reduce((sum, c) => sum+VALUE[c.piece], 0);
@@ -57,7 +57,7 @@ const insight = (() => {
             .sort((a, b) => VALUE[b.piece]-VALUE[a.piece] || a.ply-b.ply)[0];
         const outcome = (mine, amount) => {
             const c = named(mine, amount);
-            return c ? {piece:NAME[c.piece], san:c.san, ply:c.ply, moves:movesUntil(c.ply), material:amount}
+            return c ? {piece:NAME[c.piece], san:c.san, square:c.square, ply:c.ply, moves:movesUntil(c.ply), material:amount}
                 : {piece:null, material:amount};
         };
         if (net <= -2) facts.loses = outcome(false, -net);
@@ -70,10 +70,16 @@ const insight = (() => {
 
     const plural = (n, word) => n+' '+word+(n === 1 ? '' : 's');
 
-    // What the coach tells the player about a mistake, in the second person.
-    function coachText(f) {
+    // What the coach tells the player about a mistake, in the second person. reply: the
+    // opponent's actual answer (chess.js verbose move), once it has been played.
+    function coachText(f, reply = null) {
         let text;
-        if (f.mateIn) text = f.san+' allows checkmate in '+plural(f.mateIn, 'move')+'.';
+        if (f.loses?.piece && f.loses.ply === 1 && reply && !f.mateIn) {
+            text = reply.to === f.loses.square && reply.captured
+                ? f.san+' left your '+f.loses.piece+' hanging, and '+reply.san+' took it.'
+                : f.san+' left your '+f.loses.piece+' hanging to '+f.loses.san+', but your opponent missed it.';
+        }
+        else if (f.mateIn) text = f.san+' allows checkmate in '+plural(f.mateIn, 'move')+'.';
         else if (f.missedMateIn) text = f.san+' misses checkmate in '+plural(f.missedMateIn, 'move')+'.';
         else if (f.loses?.piece && f.loses.ply === 1) text = f.san+' leaves your '+f.loses.piece+' hanging: '+f.loses.san+' takes it.';
         else if (f.loses && !f.loses.piece) text = f.san+' loses about '+f.loses.material+' pawns’ worth of material.';
