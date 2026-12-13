@@ -36,11 +36,6 @@ jobs:
       - run: bash prepare-assets.sh
       - name: Run unit tests
         run: node --test tests/*.test.js
-      - name: Render original menu soundtrack
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-numpy libfluidsynth3 timgm6mb-soundfont ffmpeg
-          /usr/bin/python3 music/opening.py
       # With the RELEASE_KEYSTORE_* secrets set, every build is signed with the same key,
       # so new versions install over old ones. Without them, CI falls back to a debug
       # build, whose throwaway key changes on every run.

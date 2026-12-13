@@ -4,7 +4,7 @@
 
 [**Download the Android APK**](../../releases/latest/download/Chess-Studio.apk) · [All releases](../../releases)
 
-The redesigned main menu has its own original piano theme, *Quiet Opening*. Choose **Player vs CPU** to pick an opponent and play as White, or **Player vs Player** to pass the phone after each move. **Menu → Resume game** returns to the current board.
+The main menu plays its own medieval theme, *The Castle Gate*. Choose **Player vs CPU** to pick an opponent and play as White, or **Player vs Player** to pass the phone after each move. **Menu → Resume game** returns to the current board.
 
 ### Opponents
 
@@ -30,7 +30,7 @@ On supported 64-bit Android devices, you can download Gemma 3 270M IT (253 MB) f
 3. If the coach spots a mistake, it tells you what goes wrong, for example *Qg5 leaves your queen hanging: Nxg5 takes it. Better was Nf6.* Try a different move. **Hint** reveals a suggested move. **Play my move** lets you see Stockfish’s reply.
 4. Tap **New game** for a fresh opening. The move list below the board tracks the current game.
 
-Tap **♫ Music** for the three-song original soundtrack. Choose Between Moves, Window Seat, or Amber After Dark. The next song plays when the current one ends. Your music preference is saved on this device.
+Tap **♫ Music** for the three-song medieval soundtrack: *Tavern Estampie* (a fast dance), *Banners at Dawn* (a march) and *Cloister Bells* (a calm chant for long thinks). The next song plays when the current one ends. Your music preference is saved on this device.
 
 ### On your phone
 
@@ -47,8 +47,6 @@ With Android SDK 35, NDK 28.2.13676358, CMake 3.22.1, JDK 17 and Gradle 8.9 inst
 
 ```sh
 bash prepare-assets.sh
-# Install python3-numpy, libfluidsynth3, timgm6mb-soundfont and ffmpeg first.
-python3 music/opening.py
 gradle assembleDebug
 ```
 
@@ -59,6 +57,8 @@ Run the unit tests with Node.js 22 or later:
 ```sh
 node --test tests/*.test.js
 ```
+
+The music files are committed. To change and re-render them, install `python3-numpy`, `python3-scipy`, `libfluidsynth3`, `fluid-soundfont-gm` and `ffmpeg`, then run `python3 music/medieval.py` (scores in `music/medieval.py`). The previous soundtrack is kept in `music/previous/`.
 
 ### Release signing
 

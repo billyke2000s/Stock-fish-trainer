@@ -10,7 +10,7 @@
     function themeLabel() {
         themeButton.textContent = theme.paused ? '♪' : 'Ⅱ';
         themeButton.setAttribute('aria-label', theme.paused ? 'Play menu music' : 'Pause menu music');
-        themeButton.title = theme.paused ? 'Play Quiet Opening' : 'Pause Quiet Opening';
+        themeButton.title = theme.paused ? 'Play The Castle Gate' : 'Pause The Castle Gate';
         themeButton.setAttribute('aria-pressed', String(!theme.paused));
     }
     theme.onplaying = themeLabel;
