@@ -8,7 +8,7 @@ The redesigned main menu has its own original piano theme, *Quiet Opening*. Choo
 
 ### Opponents
 
-**Player vs CPU** lets you pick who you play against:
+**Player vs CPU** lets you pick who you play against. After a blunder, the coach note says what went wrong and what was better.
 
 | Level | Opponent | Plays like |
 |---|---|---|
@@ -21,13 +21,13 @@ Pip, Rosa and Viktor run on [Maia-3](https://github.com/CSSLab/maia3), a neural 
 
 ### Optional local AI dialogue
 
-On supported 64-bit Android devices, you can download Gemma 3 270M IT (253 MB) for opponent dialogue. Nothing downloads until you tap **Download AI dialogue** during a game; on mobile data the app asks you to tap a second time to confirm. Once installed, Gemma generates original greetings and move-specific dialogue offline in Train and Player vs CPU. Gameplay continues while the model downloads or generates responses. Upgrading clears the old dialogue-model downloads from app storage.
+On supported 64-bit Android devices, you can download Gemma 3 270M IT (253 MB) for opponent dialogue. Nothing downloads until you tap **Download AI dialogue** during a game; on mobile data the app asks you to tap a second time to confirm. Once installed, Gemma generates original greetings and move-specific dialogue offline in Train and Player vs CPU. Gemma never judges the board itself: Stockfish works out what each move actually did (a hanging piece, a missed mate, the better move) and Gemma is only asked to react to those facts. If a reply doesn't fit (it praises a blunder, mentions a piece that wasn't involved, copies an example or repeats itself), the app asks once more and otherwise stays quiet. Turn on **Show where lines come from** in Opponent dialogue settings to see which lines came from Gemma. Gameplay continues while the model downloads or generates responses. Upgrading clears the old dialogue-model downloads from app storage.
 
 ### Your first game
 
 1. Choose **Train** from the main menu. The trainer picks one of eight opening positions and assigns you White or Black.
 2. Tap a piece to highlight its legal destinations, then tap the square you want.
-3. If the coach spots a mistake, try a different move. **Hint** reveals a suggested move. **Play my move** lets you see Stockfish’s reply.
+3. If the coach spots a mistake, it tells you what goes wrong, for example *Qg5 leaves your queen hanging: Nxg5 takes it. Better was Nf6.* Try a different move. **Hint** reveals a suggested move. **Play my move** lets you see Stockfish’s reply.
 4. Tap **New game** for a fresh opening. The move list below the board tracks the current game.
 
 Tap **♫ Music** for the three-song original soundtrack. Choose Between Moves, Window Seat, or Amber After Dark. The next song plays when the current one ends. Your music preference is saved on this device.
@@ -77,4 +77,4 @@ Add these secrets under **Settings → Secrets and variables → Actions**: `REL
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp) ([MIT](app/src/main/assets/llama-license.txt)) runs Gemma 3 270M IT ([Gemma terms](https://ai.google.dev/gemma/terms)) using [Second State’s Q4_K_M quantization](https://huggingface.co/second-state/gemma-3-270m-it-GGUF).
 
-**Offensive mode:** In Opponent dialogue settings, enable filthy pub-style chess banter. If Gemma gives a tame reply, the app picks a stronger line for that move or result. The setting is off by default and saved locally.
+**Offensive mode:** In Opponent dialogue settings, enable filthy pub-style chess banter. Gemma is shown swearing examples and prefers replies that swear, but a small model won't always oblige. The setting is off by default and saved locally.

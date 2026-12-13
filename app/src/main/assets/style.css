@@ -444,3 +444,6 @@ main:has(#match:not([hidden])){width:min(100%,600px);padding:0}
   #match #result-avatar.avatar { --result-avatar-size: 42px; }
   #result-voice,#rematch-question { margin-top: 9px; }
 }
+
+/* Where an opponent line came from (Gemma or a stock line), shown when enabled in settings. */
+.line-source { font-size: .75em; opacity: .6; font-style: normal; }

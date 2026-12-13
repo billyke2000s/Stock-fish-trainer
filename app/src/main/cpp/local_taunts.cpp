@@ -14,7 +14,7 @@ struct LocalModel {
 
 namespace {
 constexpr int context_size = 768;
-constexpr int max_output_tokens = 48;
+constexpr int max_output_tokens = 32; // replies are 16 words at most
 }
 
 LocalModel *load_model(const char *path) {

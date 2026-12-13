@@ -68,7 +68,6 @@ function resetTaunts() {
     greeted = false;
     clearTaunts();
 }
-const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
 const mateValue = 30000;
 function updateEvaluation() {
     const panel = el('eval-panel');
@@ -220,19 +219,26 @@ function downloadModel() {
     aiRetries = 0;
     tauntBridge?.download();
 }
-function requestTaunt(event, move=null) {
+// Asks the dialogue model for a line. move: taunts.moveDetails of the player's move;
+// facts: insight.analyse of it (Stockfish's verdict on what it did); reply: the
+// opponent's answer, if it has already been played.
+function requestTaunt(event, move=null, facts=null, reply=null, attempt=0) {
     if (!mode || mode==='local') return;
     if (!aiActive()) {
-        deferredTaunt = {event, move};
+        deferredTaunt = {event, move, facts, reply};
         return;
     }
     deferredTaunt = null;
     const request = ++tauntRequest;
-    pendingTaunts.set(request, {event, move});
-    tauntBridge.reply(request, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', event, offensiveBanter, recentTaunts, move, request));
+    const speaker = mode === 'cpu' ? bot.id : 'stockfish';
+    const factsText = facts ? insight.promptFacts(facts, reply) : '';
+    const {text, examples} = taunts.prompt(speaker, event, offensiveBanter, move, facts, factsText, request+attempt*5);
+    pendingTaunts.set(request, {event, move, facts, reply, attempt, examples});
+    tauntBridge.reply(request, text);
 }
 function resumeTaunts() {
-    if (deferredTaunt && aiActive()) requestTaunt(deferredTaunt.event, deferredTaunt.move);
+    const t = deferredTaunt;
+    if (t && aiActive()) requestTaunt(t.event, t.move, t.facts, t.reply);
 }
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
@@ -268,15 +274,33 @@ window.localTauntReply = (request, text) => {
         else el('result-voice').hidden = true;
         return;
     }
-    const facts = pendingTaunts.get(request);
+    const asked = pendingTaunts.get(request);
     pendingTaunts.delete(request);
-    if (!facts || request <= shownTaunt || !aiActive()) return;
-    const line = taunts.line(text, recentTaunts, offensiveBanter, facts.move)
-        || taunts.fallback(facts.event, facts.move, offensiveBanter, recentTaunts);
+    if (!asked || request <= shownTaunt || !aiActive()) return;
+    const line = taunts.pick(text, {recent:recentTaunts, offensive:offensiveBanter, ...asked});
+    if (!line) {
+        // One more try with different examples, as long as nothing newer has been asked for.
+        // After that, say nothing: silence beats a canned line the player has seen before.
+        if (asked.attempt < 1 && request === tauntRequest) {
+            requestTaunt(asked.event, asked.move, asked.facts, asked.reply, asked.attempt+1);
+        }
+        return;
+    }
     shownTaunt = request;
     rememberTaunt(line);
-    el('move-taunt').textContent = line ? '“'+line+'”' : '';
+    showLine(line, 'Gemma');
 };
+// Shows an opponent line, tagged with where it came from when that setting is on.
+function showLine(line, source) {
+    const target = el('move-taunt');
+    target.textContent = line ? '“'+line+'”' : '';
+    if (line && showSource) {
+        const tag = document.createElement('small');
+        tag.className = 'line-source';
+        tag.textContent = ' · '+source;
+        target.appendChild(tag);
+    }
+}
 function draw() {
     const board = el('board');
     board.innerHTML = '';
@@ -319,15 +343,17 @@ function object(move) {return {from:move.slice(0,2),to:move.slice(2,4),promotion
 function search(limit='', go=ANALYSIS_SEARCH) {
     const engine = worker;
     return new Promise(resolve => {
-        let score, mate = null;
+        let score, mate = null, pv = null;
         engine.onmessage = ({data}) => {
+            const pvMatch = String(data).match(/ pv (.+)$/);
+            if (pvMatch) pv = pvMatch[1].trim().split(/\s+/); // the engine's predicted line of best play
             const match = String(data).match(/ score (cp|mate) (-?\d+)/);
             if (match) {
                 const value = Number(match[2]);
                 mate = match[1]==='mate' ? value : null;
                 score = mate===null ? value : (mate>0 ? 1 : -1)*(mateValue-Math.abs(mate));
             }
-            if (String(data).startsWith('bestmove ')) resolve({move:data.split(' ')[1], score, mate});
+            if (String(data).startsWith('bestmove ')) resolve({move:data.split(' ')[1], score, mate, pv});
         };
         engine.postMessage('position startpos moves '+game.history({verbose:true}).map(uci).join(' '));
         engine.postMessage('go '+go+(limit?' searchmoves '+limit:''));
@@ -338,7 +364,7 @@ function showPositionTaunt(event, move=null) {
     if (mode==='local' || !aiActive()) return;
     const line = taunts.fallback(event, move, offensiveBanter, recentTaunts);
     rememberTaunt(line);
-    el('move-taunt').textContent = line ? '“'+line+'”' : '';
+    showLine(line, 'stock line');
 }
 function dismissResult() {
     if (el('game-result').open) el('game-result').close();
@@ -395,7 +421,7 @@ function ended() {
     openGameResult(title, detail, checkmate ? (botWon?'win':'loss') : 'draw');
     return true;
 }
-async function turn({move, comment} = {}) {
+async function turn({move, comment, facts} = {}) {
     const token = generation;
     ready = false;
     selected = pending = null;
@@ -407,12 +433,15 @@ async function turn({move, comment} = {}) {
         message((human==='w'?'White':'Black')+' to move', game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
         return;
     }
+    let opponentMove = null;
     if (game.turn()!==human) {
         message(opponent()+' is thinking…');
         try {
             const reply = usesMaia() ? await askMaia() : await search('', mode==='cpu' ? OPPONENT_SEARCH : ANALYSIS_SEARCH);
             if (token!==generation) return;
-            if (!reply?.move || !game.move(object(reply.move))) throw new Error('No legal move received');
+            if (!reply?.move) throw new Error('No legal move received');
+            opponentMove = game.move(object(reply.move));
+            if (!opponentMove) throw new Error('No legal move received');
         } catch (e) {
             if (token===generation) {
                 message(opponent()+' is unavailable','Tap New game to try again. ('+e.message+')');
@@ -435,6 +464,10 @@ async function turn({move, comment} = {}) {
     const instruction = 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.';
     if (onlyMove) message('Only legal move', onlyMove.san+' is your only legal move. '+(mate||'Play it to continue.'));
     else if (mate) message('Forced mate against you', mate+' The game is still in play.');
+    else if (facts && (comment==='blunder' || comment==='big blunder')) {
+        // Say what went wrong in plain words, so the lesson doesn't depend on the dialogue.
+        message(game.in_check()?'You’re in check':'Your move', insight.coachText(facts));
+    }
     else message(game.in_check()?'You’re in check':'Your move', instruction);
     draw();
 
@@ -444,9 +477,9 @@ async function turn({move, comment} = {}) {
     } else if (comment) {
         greeted = true;
         if (comment==='forced loss' || comment==='forced move') {
-            showPositionTaunt('move', taunts.moveDetails(move));
+            clearTaunts(); // nothing to say about a move that was the only one
         } else {
-            requestTaunt(comment, taunts.moveDetails(move));
+            requestTaunt(comment, taunts.moveDetails(move), facts, opponentMove);
         }
     } else if (!greeted) {
         greeted = true;
@@ -475,24 +508,23 @@ async function playMove(move) {
     ready = false;
     draw();
     message(mode==='cpu'?'Evaluating your move…':'Checking your move…');
+    const fen = game.fen();
     const result = uci(move)===best.move ? best : await search(uci(move));
     if (token!==generation) return;
     const comment = taunts.classify(best, result, forced);
+    const facts = insight.analyse({Chess, fen, move, verdict:comment, best, played:result});
     if (mode==='train' && !forced && (comment==='blunder' || comment==='big blunder')) {
         pending = move;
         ready = true;
         setEvaluation(result);
-        const cost = result.mate < 0 ? ' allows forced mate.' :
-            best.mate > 0 && !(result.mate > 0) ? ' misses a forced mate.' :
-            ' gives up about '+((best.score-result.score)/100).toFixed(1)+' pawns of evaluation.';
-        message('Try another move', move.san+cost+' '+describeMove(move)+' Try again or play it to see the reply.');
+        message('Try another move', insight.coachText(facts)+' Try again, or play it to see the reply.');
         draw();
         greeted = true;
-        requestTaunt(comment, taunts.moveDetails(move));
+        requestTaunt(comment, taunts.moveDetails(move), facts);
         return;
     }
     redoStack = [];
-    turn({move:game.move(move),comment});
+    turn({move:game.move(move), comment, facts});
 }
 function start() {
     dismissResult();
@@ -646,6 +678,18 @@ el('bots-back').onclick=()=>picker(false);
 el('resume').onclick=()=>screen(false);
 el('menu').onclick=()=>screen(true);
 
+let showSource = localStorage.getItem('showLineSource') === 'true';
+function updateSourceSetting() {
+    const button = el('line-source');
+    button.textContent = 'Show where lines come from: '+(showSource ? 'On' : 'Off');
+    button.setAttribute('aria-pressed', String(showSource));
+}
+el('line-source').onclick = () => {
+    showSource = !showSource;
+    localStorage.setItem('showLineSource', String(showSource));
+    updateSourceSetting();
+};
+updateSourceSetting();
 function updateBanterSetting(){const button=el('offensive-banter');button.textContent='Offensive mode: '+(offensiveBanter?'On':'Off');button.setAttribute('aria-pressed',String(offensiveBanter));}
 el('offensive-banter').onclick=()=>{offensiveBanter=!offensiveBanter;localStorage.setItem('offensiveBanter',String(offensiveBanter));clearTaunts();updateBanterSetting();};
 updateBanterSetting();
