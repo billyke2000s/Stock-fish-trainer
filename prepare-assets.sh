@@ -18,7 +18,11 @@ fetch() {
     done
 }
 fetch chess.js 0.10.3 c7b7e163abc8cbafd735550c9f9af260a67dbeebf28f51684749cfb9772b20b9
-fetch stockfish.js 10.0.2 ed612bf4755ab64c3f95311673156d70d18d089929b1de25136e017383497f94
+# Stockfish 19 (GPL-3.0), lite single-threaded WebAssembly build. It needs no special
+# headers and loads stockfish.wasm from next to stockfish.js.
+fetch stockfish 19.0.2 0b56a53aac1f99c7581b04de1b0f9a0a34de4a85193691b1dce613aa43938cbe \
+    bin/stockfish-19-lite-single.js stockfish.js \
+    bin/stockfish-19-lite-single.wasm stockfish.wasm
 # ONNX Runtime Web (MIT) runs the Maia-3 model for the Easy, Medium and Hard opponents.
 fetch onnxruntime-web 1.31.1 bdccdb9fbb9ab537247c0c734e9b1d2b1b338b4f2a09faa58f0dc1cfa27c312c \
     dist/ort.wasm.min.js ort.wasm.js \

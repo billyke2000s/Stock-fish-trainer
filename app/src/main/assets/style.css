@@ -444,3 +444,21 @@ main:has(#match:not([hidden])){width:min(100%,600px);padding:0}
   #match #result-avatar.avatar { --result-avatar-size: 42px; }
   #result-voice,#rematch-question { margin-top: 9px; }
 }
+
+/* Where an opponent line came from (Gemma or a stock line), shown when enabled in settings. */
+.line-source { font-size: .75em; opacity: .6; font-style: normal; }
+
+/* Player vs Player: no opponent chat; each side has a plate that lights up on its turn. */
+#match.local .coach-chat{display:none!important}
+.player-plate{display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 12px;border:1px solid #3a5747;border-radius:14px;background:#0e1d16;color:#cfd8cf}
+.plate-piece{font:1.6rem/1 Georgia,'Times New Roman',serif;color:#f0d79f}
+.player-plate[data-color=b] .plate-piece{color:#0b140f;text-shadow:0 0 1px #e6c58b,0 0 2px #e6c58b}
+.plate-name{font:1.05rem Georgia,serif;color:#f4e6c6}
+.plate-state{margin-left:auto;padding:5px 11px;border-radius:30px;background:#e6c27a;color:#14231b;font-size:.74rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.plate-state:empty{display:none}
+.player-plate.active{border-color:#e6c27a;background:linear-gradient(135deg,#2b4b38,#12271d);box-shadow:0 0 0 1px #e6c27a55,0 0 16px #e6c27a30}
+.player-plate.in-check .plate-state{background:#e5533f;color:#fff}
+@media (orientation:portrait),(max-width:479px){
+ #plate-top{order:1}
+ #plate-bottom{order:2}
+}

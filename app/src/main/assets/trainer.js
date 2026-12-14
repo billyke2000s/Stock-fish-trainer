@@ -42,7 +42,12 @@ const openings = [['e4','e5'],['e4','c5'],['d4','d5'],['e4','c6'],['Nf3','d5'],[
 let mode;
 let worker, generation = 0, human, selected, pending, best, ready, previousOpening;
 let bot = BOTS[BOTS.length-1], maia, maiaId = 0;
-let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null;
+let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null, openingPlies=0;
+// Stockfish search limits. Whichever limit is reached first ends the search, so slow
+// phones still answer within the time limit.
+const ANALYSIS_SEARCH = 'depth 12 movetime 1500'; // coach checks and the Train opponent
+const OPPONENT_SEARCH = 'depth 22 movetime 2000'; // Very hard: Stockfish playing to win
+let downloadConfirm = false;
 const tauntBridge = window.AndroidTaunts;
 let tauntState = tauntBridge?.state() || 'unavailable';
 let tauntProgress = 0;
@@ -63,7 +68,6 @@ function resetTaunts() {
     greeted = false;
     clearTaunts();
 }
-const describeMove=m=>{if(m.captured)return 'This move captures a '+({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'})[m.captured]+'.';if(m.san.includes('+'))return 'This move gives check.';if(m.san.includes('#'))return 'This move delivers checkmate.';return 'This move worsens your position. Look for undefended pieces, checks and captures before deciding.';};
 const mateValue = 30000;
 function updateEvaluation() {
     const panel = el('eval-panel');
@@ -83,7 +87,14 @@ function setEvaluation(result, side=game.turn()) {
         ? {score:sign*result.score, mate:Number.isFinite(result.mate) ? sign*result.mate : null}
         : null;
 }
-function updateToolbar(){el('undo').disabled=!game.history().length;el('redo').disabled=!redoStack.length;updateEvaluation();}
+function pliesToUndo() {
+    return undoPlies({plies:game.history().length, turn:game.turn(), human, mode, openingPlies});
+}
+function updateToolbar() {
+    el('undo').disabled = !pliesToUndo();
+    el('redo').disabled = !redoStack.length;
+    updateEvaluation();
+}
 function afterManualEdit() {
     dismissResult();
     resetTaunts();
@@ -101,24 +112,57 @@ function afterManualEdit() {
     }
     draw();
     message('Board updated', 'Checking the position…');
-    worker = new Worker('stockfish.js');
-    worker.onmessage = ({data}) => {
-        if (data==='uciok') worker.postMessage('isready');
-        if (data==='readyok') turn();
+    worker = startEngine(turn);
+}
+// Starts a Stockfish worker and calls onReady once it accepts commands.
+function startEngine(onReady) {
+    const engine = new Worker('stockfish.js');
+    engine.onmessage = ({data}) => {
+        if (data==='uciok') {
+            engine.postMessage('setoption name Hash value 16');
+            engine.postMessage('isready');
+        }
+        if (data==='readyok') onReady();
     };
-    worker.postMessage('uci');
+    engine.onerror = () => {
+        if (engine !== worker) return;
+        ready = false;
+        message('Engine unavailable', 'Tap New game to restart.');
+        draw();
+    };
+    engine.postMessage('uci');
+    return engine;
 }
 
 const usesMaia = () => mode==='cpu' && bot.engine==='maia';
 const opponent = () => mode==='cpu' ? bot.name : 'Stockfish';
 const wait = ms => new Promise(resolve=>setTimeout(resolve, ms));
 // Maia-3 runs in its own worker that stays loaded between games (the model is ~22 MB).
+// Every request waits in maiaPending until the worker answers it, so a request that is
+// overtaken by a newer one (after Undo or New game) is still settled, not leaked.
+const maiaPending = new Map();
+function maiaWorker() {
+    if (maia) return maia;
+    const engine = new Worker('maia.js');
+    engine.onmessage = ({data}) => {
+        const request = maiaPending.get(data.id);
+        if (!request) return;
+        maiaPending.delete(data.id);
+        data.error ? request.reject(new Error(data.error)) : request.resolve(data);
+    };
+    engine.onerror = e => {
+        e.preventDefault?.();
+        if (maia === engine) maia = null;
+        engine.terminate();
+        for (const request of maiaPending.values()) request.reject(new Error(e.message || 'Maia worker failed'));
+        maiaPending.clear();
+    };
+    return maia = engine;
+}
 function maiaRequest(payload) {
-    if (!maia) maia = new Worker('maia.js');
-    const engine = maia, id = ++maiaId;
+    const engine = maiaWorker(), id = ++maiaId;
     return new Promise((resolve, reject) => {
-        engine.onmessage = ({data}) => { if (data.id !== id) return; data.error ? reject(new Error(data.error)) : resolve(data); };
-        engine.onerror = e => { e.preventDefault?.(); maia = null; engine.terminate(); reject(new Error(e.message || 'Maia worker failed')); };
+        maiaPending.set(id, {resolve, reject});
         engine.postMessage({id, ...payload});
     });
 }
@@ -147,10 +191,11 @@ function updateTauntToggle() {
     const button=el('toggle-taunts');
     const active=aiActive();
     button.hidden=!mode || mode==='local' || tauntState==='installed';
-    button.disabled=tauntState!=='download-error' && tauntState!=='load-error';
+    button.disabled=!['missing','download-error','load-error'].includes(tauntState);
     button.removeAttribute('aria-pressed');
     const modelStatus = {
-        missing: 'Preparing Gemma 3 270M (253 MB)…',
+        missing: downloadConfirm ? 'You’re on mobile data · tap again to download 253 MB'
+            : 'Download AI dialogue (253 MB)',
         downloading: 'Downloading Gemma 3 270M… ' + tauntProgress + '%',
         'download-error': 'AI download failed · retry',
         'load-error': 'AI failed to load · retry',
@@ -160,21 +205,40 @@ function updateTauntToggle() {
     button.textContent = tauntState === 'installed' ? '' : modelStatus;
     el('model-info').textContent = tauntState === 'installed' ? modelStatus : '';
     tauntBridge?.enable(active);
-    if (tauntState==='missing') tauntBridge?.download();
 }
-function requestTaunt(event, move=null) {
+// The 253 MB dialogue model is only downloaded when the player asks for it, with an
+// extra confirmation tap on mobile data.
+function downloadModel() {
+    if (tauntBridge?.metered?.() && !downloadConfirm) {
+        downloadConfirm = true;
+        updateTauntToggle();
+        return;
+    }
+    downloadConfirm = false;
+    clearTimeout(aiRetryTimer);
+    aiRetries = 0;
+    tauntBridge?.download();
+}
+// Asks the dialogue model for a line. move: taunts.moveDetails of the player's move;
+// facts: insight.analyse of it (Stockfish's verdict on what it did); reply: the
+// opponent's answer, if it has already been played.
+function requestTaunt(event, move=null, facts=null, reply=null, attempt=0) {
     if (!mode || mode==='local') return;
     if (!aiActive()) {
-        deferredTaunt = {event, move};
+        deferredTaunt = {event, move, facts, reply};
         return;
     }
     deferredTaunt = null;
     const request = ++tauntRequest;
-    pendingTaunts.set(request, {event, move});
-    tauntBridge.reply(request, taunts.prompt(mode === 'cpu' ? bot.id : 'stockfish', event, offensiveBanter, recentTaunts, move, request));
+    const speaker = mode === 'cpu' ? bot.id : 'stockfish';
+    const factsText = facts ? insight.promptFacts(facts, reply) : '';
+    const {text, examples} = taunts.prompt(speaker, event, offensiveBanter, move, facts, factsText, request+attempt*5);
+    pendingTaunts.set(request, {event, move, facts, reply, attempt, examples});
+    tauntBridge.reply(request, text);
 }
 function resumeTaunts() {
-    if (deferredTaunt && aiActive()) requestTaunt(deferredTaunt.event, deferredTaunt.move);
+    const t = deferredTaunt;
+    if (t && aiActive()) requestTaunt(t.event, t.move, t.facts, t.reply);
 }
 window.localTauntStatus = (state, progress) => {
     tauntState = state;
@@ -210,15 +274,33 @@ window.localTauntReply = (request, text) => {
         else el('result-voice').hidden = true;
         return;
     }
-    const facts = pendingTaunts.get(request);
+    const asked = pendingTaunts.get(request);
     pendingTaunts.delete(request);
-    if (!facts || request <= shownTaunt || !aiActive()) return;
-    const line = taunts.line(text, recentTaunts, offensiveBanter, facts.move)
-        || taunts.fallback(facts.event, facts.move, offensiveBanter, recentTaunts);
+    if (!asked || request <= shownTaunt || !aiActive()) return;
+    const line = taunts.pick(text, {recent:recentTaunts, offensive:offensiveBanter, ...asked});
+    if (!line) {
+        // One more try with different examples, as long as nothing newer has been asked for.
+        // After that, say nothing: silence beats a canned line the player has seen before.
+        if (asked.attempt < 1 && request === tauntRequest) {
+            requestTaunt(asked.event, asked.move, asked.facts, asked.reply, asked.attempt+1);
+        }
+        return;
+    }
     shownTaunt = request;
     rememberTaunt(line);
-    el('move-taunt').textContent = line ? '“'+line+'”' : '';
+    showLine(line, 'Gemma');
 };
+// Shows an opponent line, tagged with where it came from when that setting is on.
+function showLine(line, source) {
+    const target = el('move-taunt');
+    target.textContent = line ? '“'+line+'”' : '';
+    if (line && showSource) {
+        const tag = document.createElement('small');
+        tag.className = 'line-source';
+        tag.textContent = ' · '+source;
+        target.appendChild(tag);
+    }
+}
 function draw() {
     const board = el('board');
     board.innerHTML = '';
@@ -254,25 +336,48 @@ function draw() {
     el('hint').disabled=!ready;
     el('keep').hidden=!pending || !ready;
     showHistory();
+    updatePlates();
     updateToolbar();
+}
+// Player vs Player: a plate for each side, lit up when it is that side's turn.
+function updatePlates() {
+    const local = mode==='local';
+    const top = boardFlipped ? 'w' : 'b';
+    [['plate-top', top], ['plate-bottom', top==='w' ? 'b' : 'w']].forEach(([id, color]) => {
+        const plate = el(id);
+        plate.hidden = !local;
+        if (!local) return;
+        const over = game.game_over(), toMove = game.turn()===color && !over;
+        let state = toMove ? (game.in_check() ? 'Your turn · Check!' : 'Your turn') : '';
+        if (game.in_checkmate()) state = game.turn()===color ? 'Checkmated' : 'Wins!';
+        else if (over) state = 'Draw';
+        plate.dataset.color = color;
+        plate.querySelector('.plate-piece').textContent = color==='w' ? '♔' : '♚';
+        plate.querySelector('.plate-name').textContent = color==='w' ? 'White' : 'Black';
+        plate.querySelector('.plate-state').textContent = state;
+        plate.classList.toggle('active', toMove || (game.in_checkmate() && game.turn()!==color));
+        plate.classList.toggle('in-check', toMove && game.in_check());
+    });
 }
 function uci(m) { return m.from+m.to+(m.promotion||''); }
 function object(move) {return {from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]};}
-function search(limit='') {
+function search(limit='', go=ANALYSIS_SEARCH) {
     const engine = worker;
     return new Promise(resolve => {
-        let score, mate = null;
+        let score, mate = null, pv = null;
         engine.onmessage = ({data}) => {
+            const pvMatch = String(data).match(/ pv (.+)$/);
+            if (pvMatch) pv = pvMatch[1].trim().split(/\s+/); // the engine's predicted line of best play
             const match = String(data).match(/ score (cp|mate) (-?\d+)/);
             if (match) {
                 const value = Number(match[2]);
                 mate = match[1]==='mate' ? value : null;
                 score = mate===null ? value : (mate>0 ? 1 : -1)*(mateValue-Math.abs(mate));
             }
-            if (String(data).startsWith('bestmove ')) resolve({move:data.split(' ')[1], score, mate});
+            if (String(data).startsWith('bestmove ')) resolve({move:data.split(' ')[1], score, mate, pv});
         };
         engine.postMessage('position startpos moves '+game.history({verbose:true}).map(uci).join(' '));
-        engine.postMessage('go depth 8'+(limit?' searchmoves '+limit:''));
+        engine.postMessage('go '+go+(limit?' searchmoves '+limit:''));
     });
 }
 function showPositionTaunt(event, move=null) {
@@ -280,7 +385,7 @@ function showPositionTaunt(event, move=null) {
     if (mode==='local' || !aiActive()) return;
     const line = taunts.fallback(event, move, offensiveBanter, recentTaunts);
     rememberTaunt(line);
-    el('move-taunt').textContent = line ? '“'+line+'”' : '';
+    showLine(line, 'stock line');
 }
 function dismissResult() {
     if (el('game-result').open) el('game-result').close();
@@ -337,7 +442,7 @@ function ended() {
     openGameResult(title, detail, checkmate ? (botWon?'win':'loss') : 'draw');
     return true;
 }
-async function turn({move, comment} = {}) {
+async function turn({move, comment, facts} = {}) {
     const token = generation;
     ready = false;
     selected = pending = null;
@@ -349,12 +454,15 @@ async function turn({move, comment} = {}) {
         message((human==='w'?'White':'Black')+' to move', game.in_check()?'Your king is in check.':'Pass the phone to the next player.');
         return;
     }
+    let opponentMove = null;
     if (game.turn()!==human) {
         message(opponent()+' is thinking…');
         try {
-            const reply = usesMaia() ? await askMaia() : await search();
+            const reply = usesMaia() ? await askMaia() : await search('', mode==='cpu' ? OPPONENT_SEARCH : ANALYSIS_SEARCH);
             if (token!==generation) return;
-            if (!reply?.move || !game.move(object(reply.move))) throw new Error('No legal move received');
+            if (!reply?.move) throw new Error('No legal move received');
+            opponentMove = game.move(object(reply.move));
+            if (!opponentMove) throw new Error('No legal move received');
         } catch (e) {
             if (token===generation) {
                 message(opponent()+' is unavailable','Tap New game to try again. ('+e.message+')');
@@ -377,6 +485,10 @@ async function turn({move, comment} = {}) {
     const instruction = 'You play '+(human==='w'?'White':'Black')+'. Tap a piece, then its destination.';
     if (onlyMove) message('Only legal move', onlyMove.san+' is your only legal move. '+(mate||'Play it to continue.'));
     else if (mate) message('Forced mate against you', mate+' The game is still in play.');
+    else if (facts && (comment==='blunder' || comment==='big blunder')) {
+        // Say what went wrong in plain words, so the lesson doesn't depend on the dialogue.
+        message(game.in_check()?'You’re in check':'Your move', insight.coachText(facts, opponentMove));
+    }
     else message(game.in_check()?'You’re in check':'Your move', instruction);
     draw();
 
@@ -386,9 +498,9 @@ async function turn({move, comment} = {}) {
     } else if (comment) {
         greeted = true;
         if (comment==='forced loss' || comment==='forced move') {
-            showPositionTaunt('move', taunts.moveDetails(move));
+            clearTaunts(); // nothing to say about a move that was the only one
         } else {
-            requestTaunt(comment, taunts.moveDetails(move));
+            requestTaunt(comment, taunts.moveDetails(move), facts, opponentMove);
         }
     } else if (!greeted) {
         greeted = true;
@@ -417,43 +529,69 @@ async function playMove(move) {
     ready = false;
     draw();
     message(mode==='cpu'?'Evaluating your move…':'Checking your move…');
+    const fen = game.fen();
     const result = uci(move)===best.move ? best : await search(uci(move));
     if (token!==generation) return;
     const comment = taunts.classify(best, result, forced);
+    const facts = insight.analyse({Chess, fen, move, verdict:comment, best, played:result});
     if (mode==='train' && !forced && (comment==='blunder' || comment==='big blunder')) {
         pending = move;
         ready = true;
         setEvaluation(result);
-        const cost = result.mate < 0 ? ' allows forced mate.' :
-            best.mate > 0 && !(result.mate > 0) ? ' misses a forced mate.' :
-            ' gives up about '+((best.score-result.score)/100).toFixed(1)+' pawns of evaluation.';
-        message('Try another move', move.san+cost+' '+describeMove(move)+' Try again or play it to see the reply.');
+        message('Try another move', insight.coachText(facts)+' Try again, or play it to see the reply.');
         draw();
         greeted = true;
-        requestTaunt(comment, taunts.moveDetails(move));
+        requestTaunt(comment, taunts.moveDetails(move), facts);
         return;
     }
     redoStack = [];
-    turn({move:game.move(move),comment});
+    turn({move:game.move(move), comment, facts});
 }
-function start(){
+function start() {
     dismissResult();
-    promotionPending=null;el('promotion-modal').hidden=true;
-    resetTaunts(); generation++; worker?.terminate(); worker=null;
-    game.reset(); redoStack=[];boardFlipped=false;lastEvaluation=null;ready=false;pending=null;selected=null;
-    human=mode==='train' && Math.random()<0.5?'b':'w';
-    el('hint').hidden=mode!=='train';
-    if(mode==='local'){turn();return;}
-    worker=new Worker('stockfish.js');
-    if(mode==='train'){
-    const choices=openings.filter(o=>o!==previousOpening);
-    previousOpening=choices[Math.floor(Math.random()*choices.length)];
-    previousOpening.forEach(m=>game.move(m));
+    promotionPending = null;
+    el('promotion-modal').hidden = true;
+    resetTaunts();
+    generation++;
+    worker?.terminate();
+    worker = null;
+    game.reset();
+    redoStack = [];
+    boardFlipped = false;
+    lastEvaluation = null;
+    ready = false;
+    pending = selected = null;
+    openingPlies = 0;
+    human = mode==='train' && Math.random()<0.5 ? 'b' : 'w';
+    el('hint').hidden = mode!=='train';
+    if (mode==='local') {
+        turn();
+        return;
     }
-    draw();message('Starting engine…');
-    worker.onerror=()=>{ready=false;message('Engine unavailable','Tap New game to restart.');draw();};
-    worker.onmessage=({data})=>{if(data==='uciok'){worker.postMessage('setoption name Hash value 8');worker.postMessage('isready');}if(data==='readyok'){const token=generation;if(usesMaia()){message('Waking up '+bot.name+'…');maiaRequest({warmup:true}).then(()=>{if(token===generation)turn();},e=>{if(token===generation){message(bot.name+' is unavailable',e.message);draw();}});}else turn();}};
-    worker.postMessage('uci');
+    if (mode==='train') {
+        const choices = openings.filter(o => o!==previousOpening);
+        previousOpening = choices[Math.floor(Math.random()*choices.length)];
+        previousOpening.forEach(m => game.move(m));
+        openingPlies = previousOpening.length;
+    }
+    draw();
+    message('Starting engine…');
+    const token = generation;
+    worker = startEngine(() => {
+        if (token!==generation) return;
+        if (!usesMaia()) {
+            turn();
+            return;
+        }
+        message('Waking up '+bot.name+'…');
+        maiaRequest({warmup:true}).then(
+            () => { if (token===generation) turn(); },
+            e => {
+                if (token!==generation) return;
+                message(bot.name+' is unavailable', e.message);
+                draw();
+            });
+    });
 }
 document.querySelectorAll('[data-promotion]').forEach(button => button.onclick = () => {
     const position = promotionPending;
@@ -476,11 +614,24 @@ el('game-result').addEventListener('cancel', event => {
 });
 el('flip').onclick=()=>{boardFlipped=!boardFlipped;draw();};
 el('toggle-taunts').onclick=()=>{
-    if(tauntState==='download-error'){clearTimeout(aiRetryTimer);aiRetries=0;tauntBridge.download();}
+    if(tauntState==='missing' || tauntState==='download-error'){downloadModel();return;}
     if(tauntState==='load-error'){tauntBridge.enable(false);tauntState='installed';updateTauntToggle();if(ended()) return;if(deferredTaunt) resumeTaunts(); else requestTaunt('greeting');}
 };
-el('undo').onclick=()=>{if(!game.history().length)return;const move=game.undo();if(move)redoStack.push(move);afterManualEdit();};
-el('redo').onclick=()=>{const move=redoStack.pop();if(!move)return;game.move({from:move.from,to:move.to,promotion:move.promotion});afterManualEdit();};
+// Undo and Redo work in steps: one step is everything Undo removed at once.
+el('undo').onclick = () => {
+    const count = pliesToUndo();
+    if (!count) return;
+    const step = [];
+    for (let i=0; i<count; i++) step.unshift(game.undo());
+    redoStack.push(step);
+    afterManualEdit();
+};
+el('redo').onclick = () => {
+    const step = redoStack.pop();
+    if (!step) return;
+    for (const move of step) game.move({from:move.from, to:move.to, promotion:move.promotion});
+    afterManualEdit();
+};
 window.pgnExportResult=(ok,note)=>message(ok?'PGN exported':'PGN not saved',note);
 el('export').onclick=()=>{const pgn=game.pgn();if(!game.history().length){message('Nothing to export','Play a move first.');return;}if(window.AndroidPgn&&typeof window.AndroidPgn.savePgn==='function'){window.AndroidPgn.savePgn(pgn);return;}message('Export unavailable','Android file saving is not available in this environment.');};
 function picker(show) {
@@ -509,6 +660,7 @@ function screen(menu) {
 }
 function begin(newMode, title, tagline) {
     mode=newMode;
+    el('match').classList.toggle('local', mode==='local');
     el('mode-title').textContent=title;
     el('mode-tagline').textContent=tagline;
     showOpponent();
@@ -548,6 +700,18 @@ el('bots-back').onclick=()=>picker(false);
 el('resume').onclick=()=>screen(false);
 el('menu').onclick=()=>screen(true);
 
+let showSource = localStorage.getItem('showLineSource') === 'true';
+function updateSourceSetting() {
+    const button = el('line-source');
+    button.textContent = 'Show where lines come from: '+(showSource ? 'On' : 'Off');
+    button.setAttribute('aria-pressed', String(showSource));
+}
+el('line-source').onclick = () => {
+    showSource = !showSource;
+    localStorage.setItem('showLineSource', String(showSource));
+    updateSourceSetting();
+};
+updateSourceSetting();
 function updateBanterSetting(){const button=el('offensive-banter');button.textContent='Offensive mode: '+(offensiveBanter?'On':'Off');button.setAttribute('aria-pressed',String(offensiveBanter));}
 el('offensive-banter').onclick=()=>{offensiveBanter=!offensiveBanter;localStorage.setItem('offensiveBanter',String(offensiveBanter));clearTaunts();updateBanterSetting();};
 updateBanterSetting();

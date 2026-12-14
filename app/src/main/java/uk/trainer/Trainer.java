@@ -28,7 +28,7 @@ public class Trainer extends Activity {
                 Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("application/x-chess-pgn");
-                intent.putExtra(Intent.EXTRA_TITLE,"stockfish-game.pgn");
+                intent.putExtra(Intent.EXTRA_TITLE,"chess-studio-game.pgn");
                 try{startActivityForResult(intent,SAVE_PGN_REQUEST);}catch(Exception e){pendingPgn=null;notifyExport(false,"Could not open file picker");}
             });
         }

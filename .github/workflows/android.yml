@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['app/**', 'music/**', 'prepare-assets.sh', '.github/workflows/android.yml']
+    paths: ['app/**', 'music/**', 'tests/**', 'prepare-assets.sh', '.github/workflows/android.yml']
   pull_request:
-    paths: ['app/**', 'music/**', 'prepare-assets.sh', '.github/workflows/android.yml']
+    paths: ['app/**', 'music/**', 'tests/**', 'prepare-assets.sh', '.github/workflows/android.yml']
 permissions:
   contents: write
 jobs:
@@ -34,16 +34,38 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: bash prepare-assets.sh
-      - name: Render original menu soundtrack
+      - name: Run unit tests
+        run: node --test tests/*.test.js
+      # With the RELEASE_KEYSTORE_* secrets set, every build is signed with the same key,
+      # so new versions install over old ones. Without them, CI falls back to a debug
+      # build, whose throwaway key changes on every run.
+      - name: Build APK
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-numpy libfluidsynth3 timgm6mb-soundfont ffmpeg
-          /usr/bin/python3 music/opening.py
-      - run: gradle assembleDebug
+          set -euo pipefail
+          mkdir -p dist
+          if [[ -n "$RELEASE_KEYSTORE_BASE64" ]]; then
+            keystore="$RUNNER_TEMP/release.jks"
+            base64 --decode <<< "$RELEASE_KEYSTORE_BASE64" > "$keystore"
+            RELEASE_KEYSTORE_PATH="$keystore" gradle assembleRelease
+            rm -f "$keystore"
+            cp app/build/outputs/apk/release/app-release.apk dist/Chess-Studio.apk
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 is not set, so this APK is debug-signed and will not install over a different build."
+            gradle assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk dist/Chess-Studio.apk
+            echo "SIGNING=debug" >> "$GITHUB_ENV"
+          fi
       - uses: actions/upload-artifact@v6
         with:
-          name: Stockfish-Trainer-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: Chess-Studio-APK
+          path: dist/Chess-Studio.apk
       - name: Publish verified APK on main
         if: github.ref == 'refs/heads/main'
         env:
@@ -58,9 +80,14 @@ jobs:
             echo "Version already published; not overwriting existing release."
             exit 0
           fi
-          cp app/build/outputs/apk/debug/app-debug.apk Stockfish-Trainer.apk
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
-          "$aapt" dump badging Stockfish-Trainer.apk > package.txt
+          "$aapt" dump badging dist/Chess-Studio.apk > package.txt
           grep -F "versionName='$version'" package.txt
           grep -F "name='uk.trainer.chess'" package.txt
-          gh release create "v$version" Stockfish-Trainer.apk --target "$GITHUB_SHA" --title "Stockfish Trainer $version" --notes "Dialogue reacts to the actual piece, square, and special move. Recent comments are filtered to avoid repeats. Debug-signed APK."
+          if [[ "$SIGNING" == release ]]; then
+            signing="Signed with the Chess Studio release key."
+          else
+            signing="Debug-signed test build: uninstall any earlier version before installing."
+          fi
+          gh release create "v$version" dist/Chess-Studio.apk --target "$GITHUB_SHA" \
+            --title "Chess Studio $version" --generate-notes --notes "$signing"
