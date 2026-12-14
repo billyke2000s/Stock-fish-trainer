@@ -7,8 +7,8 @@ android {
         applicationId 'uk.trainer.chess'
         minSdk 24
         targetSdk 35
-        versionCode 39
-        versionName '1.4.0'
+        versionCode 40
+        versionName '1.4.1'
         ndk { abiFilters 'arm64-v8a', 'x86_64', 'armeabi-v7a', 'x86' }
     }
     // Releases must always be signed with the same key, or Android refuses to install an
