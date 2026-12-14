@@ -47,6 +47,7 @@ let boardFlipped=false, redoStack=[], lastEvaluation=null, promotionPending=null
 // phones still answer within the time limit.
 const ANALYSIS_SEARCH = 'depth 12 movetime 1500'; // coach checks and the Train opponent
 const OPPONENT_SEARCH = 'depth 22 movetime 2000'; // Very hard: Stockfish playing to win
+const RECHECK_SEARCH = 'depth 14 movetime 2000'; // confirms a suspected mistake before the coach says so
 let downloadConfirm = false;
 const tauntBridge = window.AndroidTaunts;
 let tauntState = tauntBridge?.state() || 'unavailable';
@@ -380,6 +381,33 @@ function search(limit='', go=ANALYSIS_SEARCH) {
         engine.postMessage('go '+go+(limit?' searchmoves '+limit:''));
     });
 }
+// Scores two moves in one MultiPV search so their scores are directly comparable.
+// Separate searches (especially time-limited ones) can disagree by more than a
+// pawn on equally good moves, which made the coach contradict its own hint.
+function compareMoves(first, second) {
+    const engine = worker;
+    return new Promise(resolve => {
+        const lines = {};
+        engine.onmessage = ({data}) => {
+            const text = String(data);
+            const match = text.match(/ score (cp|mate) (-?\d+)(?!.*bound).* pv (.+)$/);
+            if (match) {
+                const value = Number(match[2]);
+                const mate = match[1]==='mate' ? value : null;
+                const pv = match[3].trim().split(/\s+/);
+                lines[pv[0]] = {move:pv[0], pv, mate,
+                    score: mate===null ? value : (mate>0 ? 1 : -1)*(mateValue-Math.abs(mate))};
+            }
+            if (text.startsWith('bestmove ')) {
+                engine.postMessage('setoption name MultiPV value 1');
+                resolve(lines);
+            }
+        };
+        engine.postMessage('setoption name MultiPV value 2');
+        engine.postMessage('position startpos moves '+game.history({verbose:true}).map(uci).join(' '));
+        engine.postMessage('go '+RECHECK_SEARCH+' searchmoves '+first+' '+second);
+    });
+}
 function showPositionTaunt(event, move=null) {
     clearTaunts();
     if (mode==='local' || !aiActive()) return;
@@ -530,9 +558,21 @@ async function playMove(move) {
     draw();
     message(mode==='cpu'?'Evaluating your move…':'Checking your move…');
     const fen = game.fen();
-    const result = uci(move)===best.move ? best : await search(uci(move));
+    let result = uci(move)===best.move ? best : await search(uci(move));
     if (token!==generation) return;
-    const comment = taunts.classify(best, result, forced);
+    let comment = taunts.classify(best, result, forced);
+    if (comment==='blunder' || comment==='big blunder') {
+        // Confirm by scoring the suggested and played moves together, deeper.
+        const lines = await compareMoves(best.move, uci(move));
+        if (token!==generation) return;
+        const recheckedBest = lines[best.move], recheckedMove = lines[uci(move)];
+        if (recheckedBest && recheckedMove) {
+            result = recheckedMove;
+            // Keep the hint in line with the deeper check.
+            best = recheckedMove.score >= recheckedBest.score ? recheckedMove : recheckedBest;
+            comment = taunts.classify(best, result, forced);
+        }
+    }
     const facts = insight.analyse({Chess, fen, move, verdict:comment, best, played:result});
     if (mode==='train' && !forced && (comment==='blunder' || comment==='big blunder')) {
         pending = move;
